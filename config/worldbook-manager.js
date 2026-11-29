@@ -4,6 +4,19 @@
  * ======================================================== */
 
 const WORLD_INFO_GET_ENDPOINT = '/api/worldinfo/get';
+const WORLDBOOK_APPS = Object.freeze({
+    wechat: '微信',
+    weibo: '微博',
+    x: 'X',
+    honey: '蜜语',
+    diary: '日记',
+    calendar: '日历',
+    games: '游戏',
+    story: '正文生图',
+    wangxiang: '万象 · 任务生成',
+    'wangxiang-marketplace': '万象商城 · 商品生成'
+});
+const SHARED_USAGE = '*';
 let cachedCsrfToken = '';
 let cachedCsrfTokenAt = 0;
 
@@ -39,19 +52,14 @@ function normalizeSearchText(value) {
         .replace(/\s+/g, ' ');
 }
 
-function getWorldbookSearchText(source) {
-    const entries = Array.isArray(source?.allEntries) ? source.allEntries : [];
-    return normalizeSearchText([
-        source?.name,
-        source?.sourceLabel,
-        ...entries.flatMap((entry) => [entry?.comment, entry?.content])
-    ].join('\n'));
-}
-
-function parseBooleanSetting(value, fallback = false) {
-    if (value === true || value === 'true' || value === 1 || value === '1') return true;
-    if (value === false || value === 'false' || value === 0 || value === '0') return false;
-    return fallback;
+function matchSearchFields(remaining, ...fields) {
+    for (const field of fields) {
+        if (remaining.size === 0) break;
+        const text = normalizeSearchText(field);
+        for (const token of remaining) {
+            if (text.includes(token)) remaining.delete(token);
+        }
+    }
 }
 
 function isTruthyFlag(value) {
@@ -141,7 +149,6 @@ function createWorldBook(name, index = 0, extra = {}) {
         name: cleanName,
         source: 'world',
         sourceLabel: '酒馆世界书',
-        entries: [],
         legacyIds: [`fallback_${index}`],
         ...extra
     };
@@ -228,8 +235,9 @@ async function fetchWorldInfoByName(name) {
 
     for (const body of payloads) {
         try {
-            const data = normalizeWorldInfoData(await fetchJson(WORLD_INFO_GET_ENDPOINT, body));
-            if (hasWorldEntries(data?.entries)) {
+            const raw = await fetchJson(WORLD_INFO_GET_ENDPOINT, body);
+            const data = normalizeWorldInfoData(raw);
+            if (data?.entries && (data.entries !== raw || Array.isArray(raw) || hasWorldEntries(data.entries))) {
                 return { ...data, _phoneReadSource: `${WORLD_INFO_GET_ENDPOINT} ${Object.keys(body)[0]}` };
             }
         } catch (error) {
@@ -245,7 +253,9 @@ export class WorldbookManager {
         this.storage = storage;
         this._cache = null;
         this._cacheAt = 0;
-        this._listPromises = new Map();
+        this._listPromise = null;
+        this._worldReadQueue = Promise.resolve();
+        this._selectorRenders = new WeakMap();
         this._worldInfoModulePromise = null;
         this._stContextModulePromise = null;
     }
@@ -493,63 +503,85 @@ export class WorldbookManager {
         }
     }
 
-    async _loadWorldContent(book) {
+    _loadWorldContent(book, isCurrent = () => true) {
+        // Share one read queue across selectors, searches and AI requests.
+        const read = this._worldReadQueue.then(() => isCurrent() ? this._readWorldContent(book) : null);
+        this._worldReadQueue = read.then(() => {}, () => {});
+        return read;
+    }
+
+    async _readWorldContent(book) {
         const name = safeString(book?.name);
-        if (!name) return { ...book, entries: [] };
+        if (!name) return { ...book, allEntries: [], readFailed: true };
 
         try {
-            let data = normalizeWorldInfoData(await this._loadWorldInfoViaFrontendModule(name));
+            // Prefer the endpoint so browsing does not fill SillyTavern's world info cache.
+            let data = await fetchWorldInfoByName(name);
             if (!data) {
-                data = await fetchWorldInfoByName(name);
+                data = await this._loadWorldInfoViaFrontendModule(name);
             }
             const allEntries = normalizeEntries(data?.entries, { includeDisabled: true });
-            const entries = allEntries.filter((entry) => entry.enabled);
-            const rawEntries = getRawEntries(data?.entries);
-            const totalEntries = rawEntries.length;
-            const disabledEntries = rawEntries.filter((entry) => !isWorldEntryEnabled(entry)).length;
-            return {
-                ...book,
-                entries,
-                allEntries,
-                totalEntries,
-                disabledEntries
-            };
+            return { ...book, allEntries, readFailed: !data };
         } catch (error) {
             console.warn(`[WorldbookManager] 读取世界书失败: ${name}`, error);
-            return { ...book, entries: [], allEntries: [], totalEntries: 0, disabledEntries: 0 };
+            return { ...book, allEntries: [], readFailed: true };
         }
     }
 
     async listAvailableWorldbooks(options = {}) {
         const force = options.force === true;
-        const includeEntries = options.includeEntries === true;
         const now = Date.now();
-        if (!force && this._cache && now - this._cacheAt < 5000 && (!includeEntries || this._cache.every(book => Array.isArray(book.allEntries)))) {
+        if (!force && this._cache && now - this._cacheAt < 5000) {
             return this._cache;
         }
-        const requestKey = includeEntries ? 'with-entries' : 'books-only';
-        if (this._listPromises.has(requestKey)) return this._listPromises.get(requestKey);
+        if (this._listPromise) return this._listPromise;
 
-        const request = (async () => {
-            const books = await this.fetchAllAvailableWorldBooks();
-            this._cache = includeEntries
-                ? await Promise.all(books.map((book) => this._loadWorldContent(book)))
-                : books;
+        const request = this.fetchAllAvailableWorldBooks().then((books) => {
+            this._cache = books;
             this._cacheAt = Date.now();
-            return this._cache;
-        })();
-        this._listPromises.set(requestKey, request);
+            return books;
+        });
+        this._listPromise = request;
         try {
             return await request;
         } finally {
-            if (this._listPromises.get(requestKey) === request) {
-                this._listPromises.delete(requestKey);
-            }
+            this._listPromise = null;
         }
     }
 
     getSelectionKey(appKey) {
         return `phone_worldbook_selection_${appKey}_char_${this._getCharacterScopeKey()}`;
+    }
+
+    _getUsageKey() {
+        return `phone_worldbook_usage_char_${this._getCharacterScopeKey()}`;
+    }
+
+    _getLegacyEntryIds(selection, source) {
+        return selection.initialized && this.matchesSelection(source, selection.ids)
+            ? this._findExplicitEntrySelection(selection, source).ids
+            : [];
+    }
+
+    _getSourceUsage(source, usage, selections) {
+        const entries = new Map();
+        for (const [appKey, selection] of selections) {
+            for (const id of this._getLegacyEntryIds(selection, source)) {
+                if (!entries.has(id)) entries.set(id, []);
+                entries.get(id).push(appKey);
+            }
+        }
+        for (const [id, targets] of Object.entries(usage[source.id] || {})) {
+            if (Array.isArray(targets)) entries.set(id, targets);
+        }
+        return entries;
+    }
+
+    async _saveSourceUsage(key, source, changes) {
+        if (this._getUsageKey() !== key) throw new Error('当前角色卡已切换');
+        const usage = this.storage?.get?.(key, {}) || {};
+        const entries = { ...usage[source.id], ...Object.fromEntries(changes) };
+        await this.storage.set(key, { ...usage, [source.id]: entries });
     }
 
     getPreviousCharacterSelectionKey(appKey) {
@@ -558,45 +590,6 @@ export class WorldbookManager {
 
     getPreviousChatScopedSelectionKey(appKey) {
         return `chat_worldbook_selection_${appKey}_char_${this._getLegacyCharacterScopeKey()}`;
-    }
-
-    getEnabledKey(appKey) {
-        return `phone_worldbook_enabled_${appKey}_char_${this._getCharacterScopeKey()}`;
-    }
-
-    getPreviousCharacterEnabledKey(appKey) {
-        return `phone_worldbook_enabled_${appKey}_char_${this._getLegacyCharacterScopeKey()}`;
-    }
-
-    getPreviousChatScopedEnabledKey(appKey) {
-        return `chat_worldbook_enabled_${appKey}_char_${this._getLegacyCharacterScopeKey()}`;
-    }
-
-    getEnabled(appKey) {
-        const fallback = appKey === 'honey' ? false : true;
-        const scopedKey = this.getEnabledKey(appKey);
-        const scopedRaw = this.storage?.get?.(scopedKey, undefined);
-        if (scopedRaw !== undefined && scopedRaw !== null) {
-            return parseBooleanSetting(scopedRaw, fallback);
-        }
-
-        const previousCharacterRaw = this.storage?.get?.(this.getPreviousCharacterEnabledKey(appKey), undefined);
-        if (previousCharacterRaw !== undefined && previousCharacterRaw !== null) {
-            this._migrateScopedValue(scopedKey, previousCharacterRaw);
-            return parseBooleanSetting(previousCharacterRaw, fallback);
-        }
-
-        const previousScopedRaw = this.storage?.get?.(this.getPreviousChatScopedEnabledKey(appKey), undefined);
-        if (previousScopedRaw !== undefined && previousScopedRaw !== null) {
-            this._migrateScopedValue(scopedKey, previousScopedRaw);
-            return parseBooleanSetting(previousScopedRaw, fallback);
-        }
-        return fallback;
-    }
-
-    async setEnabled(appKey, enabled) {
-        await this.storage?.set?.(this.getEnabledKey(appKey), !!enabled);
-        return !!enabled;
     }
 
     getSelection(appKey) {
@@ -690,7 +683,7 @@ export class WorldbookManager {
     }
 
     _resolveSourceEntrySelection(selection, source) {
-        const allEntries = normalizeEntries(source?.allEntries ?? source?.entries, { includeDisabled: true });
+        const allEntries = source?.allEntries ?? normalizeEntries(source?.entries, { includeDisabled: true });
         const availableIds = new Set(allEntries.map((entry) => entry.uid));
         const explicit = this._findExplicitEntrySelection(selection, source);
         const configuredIds = (explicit.initialized ? explicit.ids : [])
@@ -754,308 +747,407 @@ export class WorldbookManager {
         return selection.ids;
     }
 
-    async renderWorldbookSelector(container, appKey, options = {}) {
+    async renderWorldbookSettings(container) {
         if (!container) return;
-        if (!this.getEnabled(appKey)) {
-            container.innerHTML = '<div class="phone-worldbook-status">世界书注入已关闭。</div>';
-            return;
-        }
-
+        const render = {};
+        this._selectorRenders.set(container, render);
+        const scopeKey = this._getUsageKey();
+        const isCurrent = () => this._selectorRenders.get(container) === render
+            && container.isConnected && this._getUsageKey() === scopeKey;
         try {
-            const sources = await this.listAvailableWorldbooks({
-                includeEntries: true,
-                force: options.force === true
-            });
-            if (sources.length === 0) {
-                container.innerHTML = '<div class="phone-worldbook-status">未读取到酒馆世界书列表。</div>';
-                return;
-            }
+            const sources = await this.listAvailableWorldbooks();
+            if (!isCurrent()) return;
 
-            const displaySources = [...sources].sort((a, b) => {
-                const aSelected = this.getSourceEntrySelectionState(appKey, a).sourceSelected ? 1 : 0;
-                const bSelected = this.getSourceEntrySelectionState(appKey, b).sourceSelected ? 1 : 0;
-                return (bSelected - aSelected) || String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN');
-            });
+            const apps = Object.entries(WORLDBOOK_APPS);
+            const selections = apps.map(([key]) => [key, this.getSelectionState(key)]);
+            const readUsage = () => this.storage?.get?.(scopeKey, {}) || {};
+            const usage = readUsage();
+            const usageBySource = new Map(sources.map((source) => [source, this._getSourceUsage(source, usage, selections)]));
+            const configuredBooks = new Set(sources.filter((source) =>
+                [...usageBySource.get(source).values()].some((targets) => targets.length > 0)));
+            const countUsage = (source, appKey) => {
+                let shared = 0;
+                let dedicated = 0;
+                const targets = new Set();
+                for (const keys of usageBySource.get(source).values()) {
+                    if (keys.includes(SHARED_USAGE)) {
+                        shared += 1;
+                    } else if (appKey ? keys.includes(appKey) : keys.length > 0) {
+                        dedicated += 1;
+                        for (const key of keys) targets.add(key);
+                    }
+                }
+                return { shared, dedicated, targets };
+            };
+            const describeUsage = (counts) => {
+                const { shared, dedicated, targets } = counts;
+                const target = targets.size === 1 ? WORLDBOOK_APPS[[...targets][0]] : '';
+                const labels = [];
+                if (shared) labels.push(`${shared} 条共享`);
+                if (dedicated) labels.push(`${dedicated} 条${target ? `仅 ${target}` : '指定 App'}`);
+                return labels.join(' · ') || '未分配条目';
+            };
+            const displaySources = [...sources].sort((a, b) =>
+                Number(configuredBooks.has(b)) - Number(configuredBooks.has(a))
+                || a.name.localeCompare(b.name, 'zh-Hans-CN'));
             const savedQuery = safeString(container.dataset.phoneWorldbookSearchQuery);
-            const sourceRows = displaySources.map((source) => {
-                const entryState = this.getSourceEntrySelectionState(appKey, source);
-                const totalCount = entryState.allEntries.length;
-                const selectedCount = entryState.selectedIds.length;
-                const checked = entryState.sourceSelected && selectedCount > 0;
-                const unavailable = totalCount === 0;
-                const sourceId = escapeHtml(source.id);
-                const status = unavailable ? '读取失败或没有条目' : `${selectedCount}/${totalCount} 条已选`;
-                return `
-                    <div class="phone-worldbook-source-row${checked ? ' is-selected' : ''}" data-source-id="${sourceId}">
-                        <input class="phone-worldbook-source-toggle" type="checkbox" value="${sourceId}" ${checked ? 'checked' : ''} ${unavailable ? 'disabled' : ''} aria-label="选择 ${escapeHtml(source.name)}">
-                        <div class="phone-worldbook-source-copy">
-                            <div class="phone-worldbook-source-name">${escapeHtml(source.name)}</div>
-                            <div class="phone-worldbook-source-meta">${escapeHtml(source.sourceLabel || '世界书')} · ${escapeHtml(status)}</div>
-                        </div>
-                        <button class="phone-worldbook-entry-trigger" type="button" data-source-id="${sourceId}" title="选择条目" aria-label="选择 ${escapeHtml(source.name)} 的条目" ${unavailable ? 'disabled' : ''}>
-                            <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-                        </button>
-                    </div>
-                `;
-            }).join('');
+            const sourceRows = displaySources.map((source) => `
+                <button class="phone-worldbook-source-row phone-worldbook-route-book" type="button">
+                    <span class="phone-worldbook-source-copy">
+                        <span class="phone-worldbook-source-name">${escapeHtml(source.name)}</span>
+                        <span class="phone-worldbook-source-meta"></span>
+                    </span>
+                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
+            `).join('');
             container.innerHTML = `
-                <div class="phone-worldbook-search" role="search">
+                <div class="phone-worldbook-settings-controls">
+                    <div class="phone-worldbook-filter-select">
+                        <select class="phone-worldbook-app-filter" aria-label="世界书查看范围">
+                            <option value="">全部世界书</option>
+                            ${apps.map(([key, name]) => `<option value="${key}">${name}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+                <div class="phone-worldbook-search phone-worldbook-book-search" role="search">
                     <i class="fa-solid fa-magnifying-glass phone-worldbook-search-icon" aria-hidden="true"></i>
-                    <input class="phone-worldbook-search-input" type="search" value="${escapeHtml(savedQuery)}" placeholder="搜索世界书名称或内容" aria-label="搜索世界书名称或内容" autocomplete="off" spellcheck="false">
+                    <input class="phone-worldbook-search-input" type="search" value="${escapeHtml(savedQuery)}" placeholder="搜索世界书名称" aria-label="搜索世界书名称" autocomplete="off" spellcheck="false">
                     <button class="phone-worldbook-search-clear" type="button" title="清除搜索" aria-label="清除搜索" ${savedQuery ? '' : 'hidden'}>
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                     </button>
+                    <button class="phone-worldbook-full-search" type="button" disabled>搜全文</button>
                 </div>
                 <div class="phone-worldbook-search-result" aria-live="polite" ${savedQuery ? '' : 'hidden'}></div>
                 <div class="phone-worldbook-source-list">${sourceRows}</div>
             `;
 
-            const sourceById = new Map(displaySources.map((source) => [String(source.id), source]));
-            const searchTextBySourceId = new Map(displaySources.map((source) => [
-                String(source.id),
-                getWorldbookSearchText(source)
-            ]));
+            const appFilter = container.querySelector('.phone-worldbook-app-filter');
             const searchInput = container.querySelector('.phone-worldbook-search-input');
             const searchClear = container.querySelector('.phone-worldbook-search-clear');
             const searchResult = container.querySelector('.phone-worldbook-search-result');
+            const fullSearchButton = container.querySelector('.phone-worldbook-full-search');
             const sourceRowsElements = Array.from(container.querySelectorAll('.phone-worldbook-source-row'));
-            const applySearch = () => {
-                const query = safeString(searchInput?.value);
-                const tokens = normalizeSearchText(query).split(' ').filter(Boolean);
-                let visibleCount = 0;
-
-                sourceRowsElements.forEach((row) => {
-                    const searchText = searchTextBySourceId.get(String(row.dataset.sourceId || '')) || '';
-                    const matches = tokens.every((token) => searchText.includes(token));
-                    row.hidden = !matches;
-                    if (matches) visibleCount += 1;
-                });
-
-                container.dataset.phoneWorldbookSearchQuery = query;
-                if (searchClear) searchClear.hidden = !query;
-                if (searchResult) {
-                    searchResult.hidden = !query;
-                    searchResult.textContent = visibleCount > 0
-                        ? `找到 ${visibleCount} 本世界书`
-                        : '没有找到匹配的世界书';
-                }
+            const rowsBySource = new Map(displaySources.map((source, index) => [source, sourceRowsElements[index]]));
+            const bodyMatches = new Set();
+            const getTokens = () => normalizeSearchText(searchInput.value).split(' ').filter(Boolean);
+            const getNameMatches = (source, tokens) => {
+                const remaining = new Set(tokens);
+                matchSearchFields(remaining, source.name, source.sourceLabel);
+                return remaining;
             };
-            searchInput?.addEventListener('input', applySearch);
-            searchInput?.addEventListener('keydown', (event) => {
-                if (event.key !== 'Escape' || !searchInput.value) return;
-                event.stopPropagation();
-                searchInput.value = '';
-                applySearch();
-            });
-            searchClear?.addEventListener('click', () => {
-                if (!searchInput) return;
-                searchInput.value = '';
-                applySearch();
-                searchInput.focus();
-            });
-            applySearch();
-
-            container.querySelectorAll('.phone-worldbook-source-toggle').forEach((input) => {
-                input.addEventListener('change', async () => {
-                    const source = sourceById.get(String(input.value));
-                    if (!source) return;
-                    if (input.checked) {
-                        await this.openEntrySelectionDialog(appKey, source);
-                    } else {
-                        await this.setSourceSelected(appKey, source, false);
+            const updateRows = (tokens) => {
+                let visibleCount = 0;
+                for (const [source, row] of rowsBySource) {
+                    const counts = countUsage(source, appFilter.value);
+                    const assigned = counts.shared + counts.dedicated > 0;
+                    row.classList.toggle('is-selected', assigned);
+                    row.querySelector('.phone-worldbook-source-meta').textContent = describeUsage(counts);
+                    row.hidden = Boolean(appFilter.value && !assigned)
+                        || (!bodyMatches.has(source) && getNameMatches(source, tokens).size > 0);
+                    if (!row.hidden) visibleCount += 1;
+                }
+                return visibleCount;
+            };
+            const reportSearch = (message) => {
+                searchResult.hidden = !message;
+                searchResult.textContent = message;
+            };
+            let searchRun = 0;
+            const applyNameSearch = () => {
+                searchRun += 1;
+                const query = safeString(searchInput?.value);
+                const tokens = getTokens();
+                fullSearchButton.disabled = tokens.length === 0;
+                bodyMatches.clear();
+                const visibleCount = updateRows(tokens);
+                container.dataset.phoneWorldbookSearchQuery = query;
+                searchClear.hidden = !query;
+                if (!sources.length) reportSearch('未读取到酒馆世界书目录。');
+                else if (query) reportSearch(`书名匹配 ${visibleCount} 本`);
+                else reportSearch(appFilter.value && !visibleCount ? '这个 App 尚未分配世界书条目。' : '');
+            };
+            const searchFullText = async () => {
+                if (fullSearchButton.disabled) return;
+                applyNameSearch();
+                const tokens = getTokens();
+                const run = searchRun;
+                const isSearching = () => isCurrent() && run === searchRun;
+                fullSearchButton.disabled = true;
+                reportSearch('正在逐本搜索全文…');
+                let failedCount = 0;
+                for (const source of displaySources) {
+                    if (appFilter.value) {
+                        const counts = countUsage(source, appFilter.value);
+                        if (counts.shared + counts.dedicated === 0) continue;
                     }
-                    await this.renderWorldbookSelector(container, appKey, options);
-                });
+                    const remaining = getNameMatches(source, tokens);
+                    if (remaining.size === 0) continue;
+                    const loaded = await this._loadWorldContent(source, isSearching);
+                    if (!loaded || !isSearching()) return;
+                    if (loaded.readFailed) failedCount += 1;
+                    for (const entry of loaded.allEntries) {
+                        matchSearchFields(remaining, entry.comment, entry.content);
+                        if (remaining.size === 0) break;
+                    }
+                    if (remaining.size === 0) bodyMatches.add(source);
+                }
+                const visibleCount = updateRows(tokens);
+                const failed = failedCount ? `，${failedCount} 本未能读取` : '';
+                reportSearch(`找到 ${visibleCount} 本世界书${failed}`);
+                fullSearchButton.disabled = false;
+            };
+            const clearSearch = () => {
+                searchInput.value = '';
+                applyNameSearch();
+                searchInput.focus();
+            };
+            searchInput.addEventListener('input', applyNameSearch);
+            searchInput.addEventListener('keydown', (event) => {
+                if (event.isComposing || event.keyCode === 229) return;
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    searchFullText();
+                }
+                if (event.key === 'Escape' && searchInput.value) {
+                    event.stopPropagation();
+                    clearSearch();
+                }
             });
-            container.querySelectorAll('.phone-worldbook-entry-trigger').forEach((button) => {
-                button.addEventListener('click', async () => {
-                    const source = sourceById.get(String(button.dataset.sourceId || ''));
-                    if (!source) return;
-                    await this.openEntrySelectionDialog(appKey, source);
-                    await this.renderWorldbookSelector(container, appKey, options);
+            searchClear.addEventListener('click', clearSearch);
+            fullSearchButton.addEventListener('click', searchFullText);
+            appFilter.addEventListener('change', applyNameSearch);
+            applyNameSearch();
+
+            for (const [source, row] of rowsBySource) {
+                row.addEventListener('click', async () => {
+                    if (!isCurrent()) return;
+                    row.disabled = true;
+                    const meta = row.querySelector('.phone-worldbook-source-meta');
+                    meta.textContent = '正在读取条目…';
+                    try {
+                        const host = container.closest('.settings-app');
+                        await this.openEntryUsageDialog(host, source, scopeKey, usageBySource.get(source), isCurrent, appFilter.value);
+                    } catch (error) {
+                        reportSearch('世界书读取失败，请稍后重试。');
+                        console.warn('[WorldbookManager] 打开条目设置失败:', error);
+                    } finally {
+                        if (isCurrent()) {
+                            usageBySource.set(source, this._getSourceUsage(source, readUsage(), selections));
+                            updateRows(getTokens());
+                            row.disabled = false;
+                        }
+                    }
                 });
-            });
+            }
         } catch (error) {
-            console.warn(`[WorldbookManager] ${appKey} 世界书列表渲染失败:`, error);
+            if (!isCurrent()) return;
+            console.warn(`[WorldbookManager] 世界书列表渲染失败:`, error);
             container.innerHTML = '<div class="phone-worldbook-status is-error">世界书读取失败，请稍后重试。</div>';
         }
     }
 
-    async openEntrySelectionDialog(appKey, source) {
-        const existing = document.querySelector('.phone-worldbook-entry-modal');
-        if (typeof existing?._phoneWorldbookClose === 'function') {
-            existing._phoneWorldbookClose({ saved: false, entryIds: [] });
-        } else {
-            existing?.remove?.();
-        }
+    async openEntryUsageDialog(host, source, scopeKey, usage, isCurrent, appKey) {
+        if (!host) return;
+        const request = {};
+        this._entryDialogRequest = request;
+        const isActive = () => this._entryDialogRequest === request && isCurrent();
+        host.querySelector('.phone-worldbook-entry-modal')?._phoneWorldbookClose?.();
 
-        const loadedSource = Array.isArray(source?.allEntries)
-            ? source
-            : await this._loadWorldContent(source);
-        const entryState = this.getSourceEntrySelectionState(appKey, loadedSource);
-        const entries = entryState.allEntries;
-        const configuredIds = new Set(entryState.configuredIds);
+        const loaded = await this._loadWorldContent(source, isActive);
+        if (!loaded || !isActive()) return;
+        const entries = loaded.allEntries;
+        const apps = Object.entries(WORLDBOOK_APPS);
         const modal = document.createElement('div');
         modal.className = 'phone-worldbook-entry-modal';
         modal.innerHTML = `
-            <button class="phone-worldbook-entry-backdrop" type="button" data-action="cancel" aria-label="关闭条目选择"></button>
-            <section class="phone-worldbook-entry-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(loadedSource.name)} 条目选择">
+            <button class="phone-worldbook-entry-backdrop" type="button" data-action="cancel" tabindex="-1" aria-label="关闭条目设置"></button>
+            <section class="phone-worldbook-entry-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(source.name)} 的使用范围">
                 <header class="phone-worldbook-entry-head">
                     <div class="phone-worldbook-entry-heading">
-                        <h3>${escapeHtml(loadedSource.name)}</h3>
-                        <span class="phone-worldbook-entry-count"></span>
+                        <h3>${escapeHtml(source.name)}</h3>
+                        <span class="phone-worldbook-entry-count" aria-live="polite"></span>
                     </div>
-                    <button class="phone-worldbook-entry-close" type="button" data-action="cancel" title="关闭" aria-label="关闭">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                    </button>
+                    <button class="phone-worldbook-entry-close" type="button" data-action="cancel" aria-label="关闭">×</button>
                 </header>
                 <div class="phone-worldbook-entry-search-wrap">
                     <div class="phone-worldbook-search phone-worldbook-entry-search" role="search">
                         <i class="fa-solid fa-magnifying-glass phone-worldbook-search-icon" aria-hidden="true"></i>
-                        <input class="phone-worldbook-search-input" type="search" placeholder="搜索条目名称或内容" aria-label="搜索条目名称或内容" autocomplete="off" spellcheck="false">
-                        <button class="phone-worldbook-search-clear" type="button" title="清除搜索" aria-label="清除搜索" hidden>
-                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                        </button>
+                        <input class="phone-worldbook-search-input" type="search" placeholder="搜索条目名称或内容" aria-label="搜索条目名称或内容" autocomplete="off">
+                        <button class="phone-worldbook-search-clear" type="button" aria-label="清除搜索" hidden>×</button>
                     </div>
-                    <div class="phone-worldbook-search-result phone-worldbook-entry-search-result" aria-live="polite" hidden></div>
+                    <div class="phone-worldbook-search-result" aria-live="polite" hidden></div>
+                    ${appKey ? `<label class="phone-worldbook-entry-app-filter"><input type="checkbox" checked> 只看 ${WORLDBOOK_APPS[appKey]} 使用的条目</label>` : ''}
                 </div>
-                <label class="phone-worldbook-entry-select-all">
-                    <input type="checkbox" class="phone-worldbook-entry-select-all-input">
-                    <span class="phone-worldbook-entry-select-all-label">全选</span>
-                </label>
                 <div class="phone-worldbook-entry-list">
-                    ${entries.length > 0 ? entries.map((entry, index) => {
+                    ${entries.length ? entries.map((entry, index) => {
+                        const targets = usage.get(entry.uid) || [];
+                        const shared = targets.includes(SHARED_USAGE);
                         const title = entry.comment || `条目 ${index + 1}`;
-                        const preview = entry.content.replace(/\s+/g, ' ').slice(0, 180);
+                        const preview = entry.content.length > 100 ? `${entry.content.slice(0, 100)}…` : entry.content;
                         return `
-                            <label class="phone-worldbook-entry-row" data-entry-id="${escapeHtml(entry.uid)}">
-                                <input class="phone-worldbook-entry-choice" type="checkbox" value="${escapeHtml(entry.uid)}" ${configuredIds.has(entry.uid) ? 'checked' : ''}>
-                                <span class="phone-worldbook-entry-copy">
+                            <details class="phone-worldbook-entry-row phone-worldbook-route-entry">
+                                <summary class="phone-worldbook-entry-summary">
                                     <span class="phone-worldbook-entry-title">${escapeHtml(title)}</span>
-                                    <span class="phone-worldbook-entry-origin ${entry.enabled ? 'is-enabled' : 'is-disabled'}">${entry.enabled ? '酒馆开启' : '酒馆关闭'}</span>
-                                    <span class="phone-worldbook-entry-preview">${escapeHtml(preview)}</span>
-                                </span>
-                            </label>
+                                    <span class="phone-worldbook-entry-selection-status" aria-live="polite"></span>
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                </summary>
+                                <div class="phone-worldbook-entry-preview">${escapeHtml(preview)}</div>
+                                <fieldset class="phone-worldbook-entry-apps" aria-label="${escapeHtml(title)}的使用范围">
+                                    <label class="phone-worldbook-entry-all">
+                                        <input class="phone-worldbook-entry-select-all-input" type="checkbox"> 全部 App
+                                    </label>
+                                    ${apps.map(([key, name]) => `
+                                        <label><input class="phone-worldbook-entry-choice" type="checkbox" value="${key}" ${shared || targets.includes(key) ? 'checked' : ''}> ${name}</label>
+                                    `).join('')}
+                                </fieldset>
+                            </details>
                         `;
-                    }).join('') : '<div class="phone-worldbook-status">这个世界书没有可读取的条目。</div>'}
+                    }).join('') : `<div class="phone-worldbook-status">${loaded.readFailed ? '世界书读取失败，请稍后重试。' : '这本世界书没有可选择的条目。'}</div>`}
                 </div>
                 <footer class="phone-worldbook-entry-actions">
                     <button type="button" class="phone-worldbook-entry-cancel" data-action="cancel">取消</button>
-                    <button type="button" class="phone-worldbook-entry-confirm" data-action="confirm" ${entries.length === 0 ? 'disabled' : ''}>确定</button>
+                    <button type="button" class="phone-worldbook-entry-confirm" data-action="confirm" ${entries.length ? '' : 'disabled'}>保存</button>
                 </footer>
             </section>
         `;
-
-        const host = document.querySelector('#phone-panel-content .phone-screen');
-        if (!host) {
-            throw new Error('未找到小手机屏幕容器，无法打开世界书条目选择');
-        }
         host.appendChild(modal);
 
         return new Promise((resolve) => {
-            let settled = false;
-            const choices = Array.from(modal.querySelectorAll('.phone-worldbook-entry-choice'));
-            const selectAll = modal.querySelector('.phone-worldbook-entry-select-all-input');
-            const selectAllLabel = modal.querySelector('.phone-worldbook-entry-select-all-label');
+            const rows = Array.from(modal.querySelectorAll('.phone-worldbook-entry-row'));
             const count = modal.querySelector('.phone-worldbook-entry-count');
-            const searchInput = modal.querySelector('.phone-worldbook-entry-search .phone-worldbook-search-input');
-            const searchClear = modal.querySelector('.phone-worldbook-entry-search .phone-worldbook-search-clear');
-            const searchResult = modal.querySelector('.phone-worldbook-entry-search-result');
-            const entryRows = Array.from(modal.querySelectorAll('.phone-worldbook-entry-row'));
-            const searchTextByEntryId = new Map(entries.map((entry, index) => [
-                String(entry.uid),
-                normalizeSearchText([entry.comment || `条目 ${index + 1}`, entry.content].join('\n'))
-            ]));
-            const getVisibleChoices = () => choices.filter((input) => !input.closest('.phone-worldbook-entry-row')?.hidden);
-            const updateSelectionMeta = () => {
-                const selectedCount = choices.filter((input) => input.checked).length;
-                if (count) count.textContent = `${selectedCount}/${choices.length} 条已选`;
-                if (selectAll) {
-                    const visibleChoices = getVisibleChoices();
-                    const visibleSelectedCount = visibleChoices.filter((input) => input.checked).length;
-                    selectAll.checked = visibleChoices.length > 0 && visibleSelectedCount === visibleChoices.length;
-                    selectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < visibleChoices.length;
-                    selectAll.disabled = visibleChoices.length === 0;
-                }
+            const input = modal.querySelector('.phone-worldbook-search-input');
+            const clear = modal.querySelector('.phone-worldbook-search-clear');
+            const result = modal.querySelector('.phone-worldbook-search-result');
+            const appOnly = modal.querySelector('.phone-worldbook-entry-app-filter input');
+            const confirm = modal.querySelector('[data-action="confirm"]');
+            const cancelButtons = modal.querySelectorAll('[data-action="cancel"]');
+            const close = () => {
+                modal.remove();
+                resolve();
             };
-            const applyEntrySearch = () => {
-                const query = safeString(searchInput?.value);
-                const tokens = normalizeSearchText(query).split(' ').filter(Boolean);
-                let visibleCount = 0;
+            modal._phoneWorldbookClose = close;
 
-                entryRows.forEach((row) => {
-                    const searchText = searchTextByEntryId.get(String(row.dataset.entryId || '')) || '';
-                    const matches = tokens.every((token) => searchText.includes(token));
+            const entryControls = rows.map((row, index) => {
+                const fieldset = row.querySelector('.phone-worldbook-entry-apps');
+                const selectAll = fieldset.querySelector('.phone-worldbook-entry-select-all-input');
+                const choices = [...fieldset.querySelectorAll('.phone-worldbook-entry-choice')];
+                const status = row.querySelector('.phone-worldbook-entry-selection-status');
+                const syncSelectAll = () => {
+                    const selectedCount = choices.filter((choice) => choice.checked).length;
+                    selectAll.checked = selectedCount === choices.length;
+                    selectAll.indeterminate = !selectAll.checked && selectedCount > 0;
+                    let label = '无使用';
+                    if (selectAll.checked) label = '全选';
+                    else if (selectedCount === 1) label = '单选';
+                    else if (selectedCount > 1) label = '多选';
+                    status.textContent = label;
+                };
+                fieldset.addEventListener('change', (event) => {
+                    if (event.target === selectAll) {
+                        for (const choice of choices) choice.checked = selectAll.checked;
+                    }
+                    syncSelectAll();
+                });
+                syncSelectAll();
+                return { id: entries[index].uid, fieldset, selectAll, choices };
+            });
+            const applyEntrySearch = () => {
+                const tokens = normalizeSearchText(input.value).split(' ').filter(Boolean);
+                let visibleCount = 0;
+                rows.forEach((row, index) => {
+                    const entry = entries[index];
+                    const remaining = new Set(tokens);
+                    matchSearchFields(remaining, entry.comment || `条目 ${index + 1}`, entry.content);
+                    const targets = usage.get(entry.uid) || [];
+                    const appliesToApp = !appOnly?.checked || targets.includes(SHARED_USAGE) || targets.includes(appKey);
+                    const matches = remaining.size === 0 && appliesToApp;
                     row.hidden = !matches;
                     if (matches) visibleCount += 1;
                 });
-
-                if (searchClear) searchClear.hidden = !query;
-                if (searchResult) {
-                    searchResult.hidden = !query;
-                    searchResult.textContent = visibleCount > 0
-                        ? `找到 ${visibleCount} 条条目`
-                        : '没有找到匹配的条目';
-                }
-                if (selectAllLabel) selectAllLabel.textContent = query ? '全选筛选结果' : '全选';
-                updateSelectionMeta();
+                clear.hidden = tokens.length === 0;
+                result.hidden = clear.hidden && !appOnly?.checked;
+                result.textContent = `找到 ${visibleCount} 条条目`;
             };
-            const close = (result) => {
-                if (settled) return;
-                settled = true;
-                document.removeEventListener('keydown', onKeyDown);
-                modal.remove();
-                resolve(result);
+            const clearSearch = () => {
+                input.value = '';
+                applyEntrySearch();
+                input.focus();
             };
-            const onKeyDown = (event) => {
-                if (event.key === 'Escape') close({ saved: false, entryIds: [] });
-            };
-            modal._phoneWorldbookClose = close;
-            choices.forEach((input) => input.addEventListener('change', updateSelectionMeta));
-            selectAll?.addEventListener('change', () => {
-                getVisibleChoices().forEach((input) => { input.checked = selectAll.checked; });
-                updateSelectionMeta();
-            });
-            searchInput?.addEventListener('input', applyEntrySearch);
-            searchInput?.addEventListener('keydown', (event) => {
-                if (event.key !== 'Escape' || !searchInput.value) return;
+            input.addEventListener('input', applyEntrySearch);
+            appOnly?.addEventListener('change', applyEntrySearch);
+            clear.addEventListener('click', clearSearch);
+            modal.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape' || event.isComposing || (confirm.disabled && entries.length)) return;
                 event.stopPropagation();
-                searchInput.value = '';
-                applyEntrySearch();
+                if (event.target === input && input.value) clearSearch();
+                else close();
             });
-            searchClear?.addEventListener('click', () => {
-                if (!searchInput) return;
-                searchInput.value = '';
-                applyEntrySearch();
-                searchInput.focus();
+            cancelButtons.forEach((button) => button.addEventListener('click', close));
+            count.textContent = `${entries.length} 条条目`;
+            confirm.addEventListener('click', async () => {
+                if (!isActive()) return close();
+                const changes = [];
+                for (const { id, selectAll, choices } of entryControls) {
+                    const targets = selectAll.checked ? [SHARED_USAGE] : choices.filter((choice) => choice.checked).map((choice) => choice.value);
+                    const previous = usage.get(id) || [];
+                    if (targets.length !== previous.length || !targets.every((key) => previous.includes(key))) {
+                        changes.push([id, targets]);
+                    }
+                }
+
+                confirm.disabled = true;
+                cancelButtons.forEach((button) => { button.disabled = true; });
+                entryControls.forEach(({ fieldset }) => { fieldset.disabled = true; });
+                try {
+                    if (changes.length) await this._saveSourceUsage(scopeKey, source, changes);
+                    close();
+                } catch (error) {
+                    console.warn('[WorldbookManager] 保存世界书条目范围失败:', error);
+                    count.textContent = '保存失败，请重试。';
+                    confirm.disabled = false;
+                    cancelButtons.forEach((button) => { button.disabled = false; });
+                    entryControls.forEach(({ fieldset }) => { fieldset.disabled = false; });
+                }
             });
-            modal.querySelectorAll('[data-action="cancel"]').forEach((button) => {
-                button.addEventListener('click', () => close({ saved: false, entryIds: [] }));
-            });
-            modal.querySelector('[data-action="confirm"]')?.addEventListener('click', async () => {
-                const entryIds = choices.filter((input) => input.checked).map((input) => input.value);
-                await this.setSourceEntrySelection(appKey, loadedSource, entryIds);
-                close({ saved: true, entryIds });
-            });
-            document.addEventListener('keydown', onKeyDown);
             applyEntrySearch();
-            modal.querySelector('.phone-worldbook-entry-close')?.focus?.();
+            modal.querySelector('.phone-worldbook-entry-close').focus();
         });
     }
 
-    async _loadSelectedWorldbookSources(appKey, options = {}) {
-        if (!this.getEnabled(appKey)) return [];
-
-        const sources = await this.listAvailableWorldbooks(options);
-        if (sources.length === 0) return [];
-
+    async _buildWorldbookParts(appKey, options) {
+        const scopeKey = this._getUsageKey();
+        const isCurrent = () => this._getUsageKey() === scopeKey;
         const selection = this.getSelectionState(appKey);
-        const selectedSources = selection.initialized
-            ? sources.filter((source) => this.matchesSelection(source, selection.ids))
-            : [];
-        if (selectedSources.length === 0) return [];
+        const usage = this.storage?.get?.(scopeKey, {}) || {};
+        if ((!selection.initialized || selection.ids.length === 0) && Object.keys(usage).length === 0) return [];
+        const sources = await this.listAvailableWorldbooks(options);
+        const selectedSources = [];
+        for (const source of sources) {
+            const ids = new Set(this._getLegacyEntryIds(selection, source));
+            for (const [id, targets] of Object.entries(usage[source.id] || {})) {
+                if (!Array.isArray(targets)) continue;
+                if (targets.includes(appKey) || (Object.hasOwn(WORLDBOOK_APPS, appKey) && targets.includes(SHARED_USAGE))) {
+                    ids.add(id);
+                } else {
+                    ids.delete(id);
+                }
+            }
+            if (ids.size > 0) selectedSources.push({ source, ids });
+        }
+        if (selectedSources.length === 0 || !isCurrent()) return [];
 
-        return Promise.all(selectedSources.map((source) => this._loadWorldContent(source)));
+        const substituteParams = await this._resolveMacroSubstituter();
+        const parts = [];
+        for (const { source, ids } of selectedSources) {
+            const loaded = await this._loadWorldContent(source, isCurrent);
+            if (!loaded || !isCurrent()) return [];
+            const entries = loaded.allEntries ?? normalizeEntries(loaded.entries, { includeDisabled: true });
+            for (const entry of entries) {
+                if (!ids.delete(entry.uid)) continue;
+                parts.push(this._substituteWorldbookContent(entry.content, substituteParams));
+            }
+        }
+        return parts;
     }
 
     async _resolveMacroSubstituter() {
@@ -1092,17 +1184,13 @@ export class WorldbookManager {
     }
 
     async buildWorldbookMessages(appKey, options = {}) {
-        const loadedSources = await this._loadSelectedWorldbookSources(appKey, options);
-        const selection = this.getSelectionState(appKey);
-        const substituteParams = await this._resolveMacroSubstituter();
-        return loadedSources.flatMap((source) => this._resolveSourceEntrySelection(selection, source)
-            .selectedEntries
-            .map((entry) => ({
-                role: 'system',
-                content: this._substituteWorldbookContent(entry.content, substituteParams),
-                name: 'SYSTEM (世界书)',
-                isPhoneMessage: true
-            })));
+        const parts = await this._buildWorldbookParts(appKey, options);
+        return parts.map((content) => ({
+            role: 'system',
+            content,
+            name: 'SYSTEM (世界书)',
+            isPhoneMessage: true
+        }));
     }
 
     async appendWorldbookMessages(messages, appKey, options = {}) {
@@ -1110,20 +1198,12 @@ export class WorldbookManager {
             throw new TypeError('世界书注入目标必须是消息数组');
         }
         const worldbookMessages = await this.buildWorldbookMessages(appKey, options);
-        if (worldbookMessages.length > 0) messages.push(...worldbookMessages);
+        for (const message of worldbookMessages) messages.push(message);
         return worldbookMessages;
     }
 
     async buildWorldbookMessage(appKey, options = {}) {
-        const loadedSources = await this._loadSelectedWorldbookSources(appKey, options);
-        const selection = this.getSelectionState(appKey);
-        const substituteParams = await this._resolveMacroSubstituter();
-
-        const parts = loadedSources
-            .flatMap((source) => this._resolveSourceEntrySelection(selection, source)
-                .selectedEntries
-                .map((entry) => this._substituteWorldbookContent(entry.content, substituteParams)))
-            .filter(Boolean);
+        const parts = (await this._buildWorldbookParts(appKey, options)).filter(Boolean);
         if (parts.length === 0) return null;
 
         return {

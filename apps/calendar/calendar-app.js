@@ -4,7 +4,7 @@
  * ======================================================== */
 
 import { CalendarData } from './calendar-data.js?v=20260527-calendar-polish';
-import { CalendarView } from './calendar-view.js?v=20260527-calendar-polish';
+import { CalendarView } from './calendar-view.js?r=20261129-worldbook-settings';
 import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 
 export class CalendarApp {

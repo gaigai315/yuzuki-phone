@@ -3274,7 +3274,6 @@ export class HoneyView {
         const bgMediaStatus = bgMediaUrl
             ? `当前使用自定义${this._isVideoBackgroundUrl(bgMediaUrl) ? '视频' : '图片'}。`
             : '当前使用默认主题背景。';
-        const useHoneyWorldbook = window.VirtualPhone?.worldbookManager?.getEnabled?.('honey') ?? false;
         const honeyAutoImageRaw = this.app?.storage?.get?.('phone-image-honey-auto-generate');
         const useHoneyAutoImage = honeyAutoImageRaw === true || honeyAutoImageRaw === 'true';
 
@@ -3341,30 +3340,6 @@ export class HoneyView {
 
                     <div class="honey-settings-card">
                         <div class="honey-settings-card-title">生成上下文</div>
-                        <div class="honey-settings-row">
-                            <div>
-                                <div class="honey-settings-label">使用酒馆世界书</div>
-                                <div class="honey-settings-desc">开启后，蜜语生成会注入下方勾选的酒馆世界书；不受酒馆启用状态影响。</div>
-                            </div>
-                            <label class="honey-toggle-switch">
-                                <input type="checkbox" id="phone-honey-use-worldbook" ${useHoneyWorldbook ? 'checked' : ''}>
-                                <span class="honey-toggle-slider"></span>
-                            </label>
-                        </div>
-                        <div class="phone-prompt-fold honey-worldbook-fold" data-default-open="false" style="margin-top: 10px;">
-                            <div class="phone-prompt-fold-header">
-                                <div class="phone-prompt-fold-main">
-                                    <div class="phone-prompt-fold-title">世界书选择</div>
-                                    <div class="phone-prompt-fold-desc">展开后勾选要注入的酒馆世界书</div>
-                                </div>
-                                <i class="fa-solid fa-chevron-right phone-prompt-fold-arrow"></i>
-                            </div>
-                            <div class="phone-prompt-fold-content">
-                                <div id="phone-honey-worldbook-list" class="phone-honey-worldbook-list">
-                                    <div class="honey-settings-desc" style="padding-top: 8px;">正在读取当前可用世界书...</div>
-                                </div>
-                            </div>
-                        </div>
                         <div class="honey-settings-row">
                             <div>
                                 <div class="honey-settings-label">直播自动生图</div>
@@ -3452,7 +3427,6 @@ export class HoneyView {
         this.app.phoneShell.setContent(html, 'honey-settings');
         this._applyPhoneChromeTheme();
         this.bindSettingsEvents();
-        this.renderHoneyWorldbookList();
     }
 
     _openWechatChatFromHoney(chatId) {
@@ -5194,14 +5168,6 @@ export class HoneyView {
         });
     }
 
-    async renderHoneyWorldbookList() {
-        const root = document.querySelector('.phone-view-current .honey-page-settings') || document.querySelector('.honey-page-settings');
-        const container = root?.querySelector?.('#phone-honey-worldbook-list');
-        const manager = window.VirtualPhone?.worldbookManager;
-        if (!container || !manager) return;
-        await manager.renderWorldbookSelector(container, 'honey');
-    }
-
     bindSettingsEvents() {
         const promptManager = this._getPromptManager();
         const root = document.querySelector('.phone-view-current .honey-page-settings') || document.querySelector('.honey-page-settings');
@@ -5320,17 +5286,6 @@ export class HoneyView {
         root.querySelector('#honey-cancel-recharge')?.addEventListener('click', closeRechargeModal);
         root.querySelector('[data-action="close-recharge"]')?.addEventListener('click', closeRechargeModal);
         rechargeInput?.addEventListener('input', updateRechargePreview);
-
-        root.querySelector('#phone-honey-use-worldbook')?.addEventListener('change', async (e) => {
-            const enabled = !!e.target.checked;
-            await window.VirtualPhone?.worldbookManager?.setEnabled?.('honey', enabled);
-            if (enabled) this.renderHoneyWorldbookList();
-            this.app.phoneShell.showNotification(
-                enabled ? '已开启' : '已关闭',
-                `蜜语生成${enabled ? '会' : '不会'}注入勾选的世界书`,
-                enabled ? '✅' : 'ℹ️'
-            );
-        });
 
         root.querySelector('#phone-image-honey-auto-generate')?.addEventListener('change', async (e) => {
             const enabled = !!e.target.checked;

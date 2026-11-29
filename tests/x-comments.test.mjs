@@ -939,19 +939,17 @@ test('X profile exposes a settings entry for generation configuration', () => {
     assert.match(profileHtml, /fa-gear/);
 });
 
-test('X settings page includes worldbook selection, jailbreak, and default prompt editors', () => {
+test('X settings page keeps prompt editors and uses central worldbook settings', () => {
     const view = new XView({ xData: new XData(new MemoryStorage()), phoneShell: { setContent() {} } });
     const settingsHtml = view.renderSettings();
 
-    assert.match(settingsHtml, /id="xapp-use-worldbook"/);
+    assert.doesNotMatch(settingsHtml, /xapp-use-worldbook|xapp-worldbook-list|世界书选择/);
     assert.match(settingsHtml, /id="xapp-include-character-user"/);
     assert.match(settingsHtml, /注入角色卡与用户信息/);
     assert.match(settingsHtml, /id="xapp-include-tavern-text"/);
     assert.match(settingsHtml, /注入酒馆正文内容/);
     assert.doesNotMatch(settingsHtml, /id="xapp-include-character-user"[^>]*checked/);
     assert.doesNotMatch(settingsHtml, /id="xapp-include-tavern-text"[^>]*checked/);
-    assert.match(settingsHtml, /id="xapp-worldbook-list"/);
-    assert.match(settingsHtml, /世界书选择/);
     assert.match(settingsHtml, /id="xapp-override-prompt"/);
     assert.match(settingsHtml, /X 破限词/);
     assert.match(settingsHtml, /id="xapp-reset-override-prompt"/);
@@ -963,22 +961,16 @@ test('X settings page includes worldbook selection, jailbreak, and default promp
     assert.match(settingsHtml, /最近两轮推荐历史、关注列表及帖子绑定图片/);
     assert.match(settingsHtml, /class="fa-solid fa-broom"/);
     assert.doesNotMatch(settingsHtml, /xapp-settings-danger-row/);
-    assert.match(settingsHtml, /<details class="xapp-settings-fold xapp-settings-worldbook-fold">/);
     assert.match(settingsHtml, /<summary class="xapp-settings-fold-trigger">/);
-    assert.match(settingsHtml, /id="xapp-use-worldbook" class="xapp-settings-toggle-input" type="checkbox" role="switch" checked/);
     assert.match(settingsHtml, /class="xapp-settings-toggle-track"/);
 
     const characterIndex = settingsHtml.indexOf('id="xapp-include-character-user"');
     const tavernTextIndex = settingsHtml.indexOf('id="xapp-include-tavern-text"');
-    const worldbookToggleIndex = settingsHtml.indexOf('id="xapp-use-worldbook"');
-    const worldbookSelectorIndex = settingsHtml.indexOf('xapp-settings-worldbook-fold');
     const overridePromptIndex = settingsHtml.indexOf('id="xapp-override-prompt"');
     const feedPromptIndex = settingsHtml.indexOf('id="xapp-feed-prompt"');
     const clearRecordsIndex = settingsHtml.indexOf('id="xapp-clear-all-records"');
     assert.ok(characterIndex < tavernTextIndex);
-    assert.ok(tavernTextIndex < worldbookToggleIndex);
-    assert.ok(worldbookToggleIndex < worldbookSelectorIndex);
-    assert.ok(worldbookSelectorIndex < overridePromptIndex);
+    assert.ok(tavernTextIndex < overridePromptIndex);
     assert.ok(overridePromptIndex < feedPromptIndex);
     assert.ok(feedPromptIndex < clearRecordsIndex);
 });
@@ -1248,64 +1240,6 @@ test('X only injects character, user, account, and Tavern text when their switch
         else globalThis.document = previousDocument;
         if (previousSillyTavern === undefined) delete globalThis.SillyTavern;
         else globalThis.SillyTavern = previousSillyTavern;
-    }
-});
-
-test('X worldbook switch persists checkbox changes and refreshes the selector', async () => {
-    const toggle = new EventTarget();
-    toggle.checked = false;
-    toggle.disabled = false;
-    const container = { innerHTML: '' };
-    const savedValues = [];
-    const renderedValues = [];
-    const manager = {
-        enabled: false,
-        getEnabled() {
-            return this.enabled;
-        },
-        async setEnabled(appKey, enabled) {
-            assert.equal(appKey, 'x');
-            this.enabled = enabled;
-            savedValues.push(enabled);
-        },
-        async renderWorldbookSelector(target, appKey) {
-            assert.equal(target, container);
-            assert.equal(appKey, 'x');
-            renderedValues.push(this.enabled);
-        }
-    };
-    const root = {
-        querySelector(selector) {
-            if (selector === '#xapp-use-worldbook') return toggle;
-            if (selector === '#xapp-worldbook-list') return container;
-            return null;
-        }
-    };
-    const previousWindow = globalThis.window;
-    globalThis.window = { VirtualPhone: { worldbookManager: manager } };
-
-    try {
-        const view = new XView({
-            xData: new XData(new MemoryStorage()),
-            phoneShell: { showNotification() {} }
-        });
-        view.bindSettingsEvents(root);
-        await new Promise(resolve => setImmediate(resolve));
-
-        toggle.checked = true;
-        toggle.dispatchEvent(new Event('change'));
-        await new Promise(resolve => setImmediate(resolve));
-
-        assert.deepEqual(savedValues, [true]);
-        assert.equal(toggle.checked, true);
-        assert.equal(toggle.disabled, false);
-        assert.deepEqual(renderedValues, [false, true]);
-    } finally {
-        if (previousWindow === undefined) {
-            delete globalThis.window;
-        } else {
-            globalThis.window = previousWindow;
-        }
     }
 });
 
@@ -2311,7 +2245,7 @@ test('X pull gestures suppress the synthetic click that would open the first pos
     assert.equal(normalClick.prevented, false);
 });
 
-test('X worldbook switch hides the native checkbox without exposing theme borders', () => {
+test('X settings switch hides the native checkbox without exposing theme borders', () => {
     const cssSource = fs.readFileSync(new URL('../apps/x/x.css', import.meta.url), 'utf8');
 
     assert.match(cssSource, /\.xapp-settings-toggle-input\s*\{[\s\S]*?appearance:\s*none\s*!important;[\s\S]*?border:\s*0\s*!important;[\s\S]*?opacity:\s*0\s*!important;/);

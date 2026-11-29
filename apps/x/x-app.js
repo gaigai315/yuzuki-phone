@@ -4,7 +4,7 @@
  * ======================================================== */
 
 import { XData } from './x-data.js?v=20261010-publish-guard';
-import { XView } from './x-view.js?v=20261010-publish-guard';
+import { XView } from './x-view.js?r=20261129-worldbook-settings';
 
 export class XApp {
     constructor(phoneShell, storage) {

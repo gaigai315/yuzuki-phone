@@ -3,7 +3,7 @@
  * ======================================================== */
 
 import { PokerData } from './poker-data.js';
-import { PokerView } from './poker-view.js';
+import { PokerView } from './poker-view.js?r=20261129-worldbook-settings';
 import { WechatData } from '../../wechat/wechat-data.js';
 import { buildGameSillyTavernContextMessages } from '../common/games-ai-context.js';
 
@@ -115,15 +115,6 @@ export class PokerApp {
 
     setPokerAiSpeechEnabled(enabled) {
         this.storage?.set?.('games_poker_ai_chat_enabled', !!enabled, true);
-    }
-
-    isGamesWorldbookEnabled() {
-        return window.VirtualPhone?.worldbookManager?.getEnabled?.('games') ?? true;
-    }
-
-    async setGamesWorldbookEnabled(enabled) {
-        await window.VirtualPhone?.worldbookManager?.setEnabled?.('games', !!enabled);
-        return !!enabled;
     }
 
     async buildGamesAiContextMessages(options = {}) {

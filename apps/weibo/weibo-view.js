@@ -1097,7 +1097,6 @@ export class WeiboView {
         const currentChatFloor = context?.chat?.length || 0;
         const profile = this.app.weiboData.getProfile();
         const userName = context?.name1 || '微博用户';
-        const useWeiboWorldbook = window.VirtualPhone?.worldbookManager?.getEnabled?.('weibo') ?? true;
 
         const html = `
             <div class="weibo-app weibo-subpage">
@@ -1215,35 +1214,6 @@ export class WeiboView {
                             <button class="weibo-settings-btn" id="weibo-save-frame-css">
                                 <i class="fa-solid fa-check"></i> 保存自定义 CSS
                             </button>
-                        </div>
-                    </div>
-
-                    <!-- 生成上下文 -->
-                    <div class="weibo-settings-section">
-                        <div class="weibo-settings-title">生成上下文</div>
-                        <div class="weibo-settings-item">
-                            <div style="min-width: 0;">
-                                <span class="weibo-settings-label">使用酒馆世界书</span>
-                                <div class="weibo-settings-desc" style="margin-top: 4px;">开启后，微博生成会注入下方勾选的酒馆世界书；开关与勾选状态跟随当前角色卡。</div>
-                            </div>
-                            <label class="toggle-switch" style="flex: 0 0 auto;">
-                                <input type="checkbox" id="weibo-use-worldbook" ${useWeiboWorldbook ? 'checked' : ''}>
-                                <span class="toggle-slider"></span>
-                            </label>
-                        </div>
-                        <div class="phone-prompt-fold weibo-worldbook-fold" data-default-open="false" style="margin-top: 10px;">
-                            <div class="phone-prompt-fold-header">
-                                <div class="phone-prompt-fold-main">
-                                    <div class="phone-prompt-fold-title">世界书选择</div>
-                                    <div class="phone-prompt-fold-desc">展开后勾选要注入微博生成的酒馆世界书</div>
-                                </div>
-                                <i class="fa-solid fa-chevron-right phone-prompt-fold-arrow"></i>
-                            </div>
-                            <div class="phone-prompt-fold-content">
-                                <div id="weibo-worldbook-list">
-                                    <div class="weibo-settings-desc" style="padding-top: 8px;">正在读取当前可用世界书...</div>
-                                </div>
-                            </div>
                         </div>
                     </div>
 
@@ -3339,13 +3309,6 @@ export class WeiboView {
             this.render();
         });
 
-        this.renderWeiboWorldbookList();
-        document.getElementById('weibo-use-worldbook')?.addEventListener('change', async (e) => {
-            const enabled = !!e.target.checked;
-            await window.VirtualPhone?.worldbookManager?.setEnabled?.('weibo', enabled);
-            if (enabled) this.renderWeiboWorldbookList();
-        });
-
         // 保存个人资料
         document.getElementById('weibo-save-profile')?.addEventListener('click', () => {
             const profile = this.app.weiboData.getProfile();
@@ -3798,13 +3761,6 @@ export class WeiboView {
                 }
             };
         });
-    }
-
-    async renderWeiboWorldbookList() {
-        const container = document.getElementById('weibo-worldbook-list');
-        const manager = window.VirtualPhone?.worldbookManager;
-        if (!container || !manager) return;
-        await manager.renderWorldbookSelector(container, 'weibo');
     }
 
    // ========================================

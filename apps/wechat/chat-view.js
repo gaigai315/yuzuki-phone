@@ -13142,7 +13142,7 @@ renderChatRoom(chat) {
             }
         })();
 
-        // 微信 App 内勾选的世界书独立放在角色卡/用户信息之后、历史分界线之前。
+        // 微信使用的世界书放在角色卡和用户信息之后、历史分界线之前。
         await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'wechat');
 
         if (shouldInjectVectorAnchor) {

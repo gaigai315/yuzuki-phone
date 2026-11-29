@@ -169,7 +169,7 @@ test('Weibo cancels its first-load CSS redraw after returning home', () => {
     const weiboOpenEnd = indexSource.indexOf("} else if (appId === 'x') {", weiboOpenStart);
     const weiboOpenSource = indexSource.slice(weiboOpenStart, weiboOpenEnd);
 
-    assert.match(indexSource, /ST_PHONE_WEIBO_MODULE_REVISION = '20261002-first-return-guard'/);
+    assert.match(weiboOpenSource, /weibo-app\.js\?v=\$\{ST_PHONE_VERSION\}&r=\$\{ST_PHONE_WEIBO_MODULE_REVISION\}/);
     assert.match(weiboOpenSource, /if \(currentApp !== 'weibo'\) return;/);
     assert.match(weiboAppSource, /const renderIfActive = \(\) => \{/);
     assert.match(weiboAppSource, /this\._cssFallbackTimer = setTimeout\(/);

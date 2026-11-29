@@ -631,22 +631,17 @@ test('story image browser returns to the latest floor when reopened without a re
     }
 });
 
-test('story image settings own dedicated worldbook, override, and generation prompt editors', () => {
+test('story image settings keep dedicated prompt editors and use the central worldbook settings', () => {
     const viewSource = fs.readFileSync(new URL('../apps/album/album-view.js', import.meta.url), 'utf8');
     const shellSource = fs.readFileSync(new URL('../phone/phone-shell.js', import.meta.url), 'utf8');
 
-    assert.match(viewSource, /id="album-story-use-worldbook"/);
+    assert.doesNotMatch(viewSource, /album-story-use-worldbook|album-story-worldbook-list|renderWorldbookSelector/);
     assert.match(viewSource, /id: 'album-story-image-auto-preview'/);
     assert.match(viewSource, /id: 'album-story-image-manual-tags-auto-image'/);
     assert.match(viewSource, /手动生成 Tags 后自动生图/);
     assert.match(viewSource, /生成完成自动预览/);
     assert.doesNotMatch(viewSource, /生成完成提醒/);
-    assert.match(viewSource, /id="album-story-worldbook-list"/);
-    assert.match(viewSource, /loadStoryWorldbookSelector\(list\)/);
-    assert.match(viewSource, /renderWorldbookSelector\(container, 'story'/);
-    assert.match(viewSource, /展开后读取当前可用世界书/);
     assert.match(viewSource, /albumSettingsEventsBound/);
-    assert.match(viewSource, /setEnabled\?\.\('story', enabled\)/);
     assert.match(viewSource, /id="album-story-override-prompt"/);
     assert.match(viewSource, /<button type="button" class="phone-prompt-fold-header" data-no-swipe-back/);
     assert.match(viewSource, /event\.target\?\.closest\?\.\('button, label, input, select, textarea, \[role="button"\]'\)/);
@@ -658,7 +653,6 @@ test('story image settings own dedicated worldbook, override, and generation pro
     assert.match(promptManagerSource, /createPromptUserPreset\(app, feature, name, ''\)/);
     assert.match(promptManagerSource, /textarea\.value\s*=\s*preset\.content\s*\|\|\s*''/);
     assert.match(viewSource, /resetPromptToDefault\?\.\('story', 'generate'\)/);
-    assert.match(shellSource, /\.album-story-worldbook-list/);
     assert.match(shellSource, /\.album-story-prompt-editor/);
 });
 

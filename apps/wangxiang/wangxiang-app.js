@@ -5,7 +5,7 @@
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 
-import { WangxiangView } from './wangxiang-view.js';
+import { WangxiangView } from './wangxiang-view.js?r=20261129-worldbook-settings';
 import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 import { WechatData } from '../wechat/wechat-data.js';
 import { parseWangxiangTaskTags } from './wangxiang-task-parser.js';

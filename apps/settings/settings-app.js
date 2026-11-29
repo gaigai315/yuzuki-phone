@@ -150,7 +150,7 @@ export class SettingsApp {
         this.settings = settings;
         this.imageManager = new ImageUploadManager(storage);
         this._albumImagePicker = null;
-        this.currentTab = 'general'; // 可选值: 'general', 'memory', 'llm', 'tts', 'image', 'lobby'
+        this.currentTab = 'general'; // 可选值: 'general', 'memory', 'llm', 'tts', 'image', 'worldbook', 'lobby'
         void ensurePhoneContextLimitSetting(this.storage);
 
         // 🔥 监听滑动返回事件 (防止实例重建导致重复绑定)
@@ -1116,7 +1116,13 @@ export class SettingsApp {
             event.detail.handled = true;
         }
 
-        // 设置页面没有子页面，直接返回主屏幕
+        const worldbookDialog = currentView.querySelector('.phone-worldbook-entry-modal');
+        if (worldbookDialog) {
+            worldbookDialog._phoneWorldbookClose?.();
+            return true;
+        }
+
+        // 返回主屏幕
         window.dispatchEvent(new CustomEvent('phone:goHome'));
         return true;
     }
@@ -1467,7 +1473,7 @@ export class SettingsApp {
                         word-break: break-word !important;
                         overflow-wrap: anywhere !important;
                     }
-                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-api-stream-checkbox) {
+                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-api-stream-checkbox):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice) {
                         -webkit-appearance: checkbox !important;
                         appearance: auto !important;
                         opacity: 1 !important;
@@ -2496,12 +2502,13 @@ export class SettingsApp {
                 </div>
 
                 <div class="settings-tabs yzp-settings-tabs" style="position: sticky; top: 78px; z-index: 99; background: rgba(247,247,247,0.96); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 0.5px solid #d8d8d8; min-height: 48px; padding: 7px 10px 8px; box-sizing: border-box; flex-shrink: 0;">
-                    <div class="yzp-settings-tabs-track" role="tablist" aria-label="设置分类" style="display: grid; grid-template-columns: repeat(${isLobbyMode ? 6 : 5}, minmax(0, 1fr)); gap: 6px; position: relative; height: 33px; padding: 3px; border-radius: 13px; background: rgba(0,0,0,0.045); box-sizing: border-box;">
+                    <div class="yzp-settings-tabs-track" role="tablist" aria-label="设置分类" style="display: grid; grid-template-columns: repeat(${isLobbyMode ? 7 : 6}, minmax(0, 1fr)); gap: 6px; position: relative; height: 33px; padding: 3px; border-radius: 13px; background: rgba(0,0,0,0.045); box-sizing: border-box;">
                         <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'general' ? 'active' : ''}" data-tab="general" aria-controls="tab-general" aria-selected="${this.currentTab === 'general'}" style="min-width: 0; border: none; background: ${this.currentTab === 'general' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'general' ? '700' : '500'}; color: ${this.currentTab === 'general' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'general' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">常规</button>
                         <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'memory' ? 'active' : ''}" data-tab="memory" aria-controls="tab-memory" aria-selected="${this.currentTab === 'memory'}" style="min-width: 0; border: none; background: ${this.currentTab === 'memory' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'memory' ? '700' : '500'}; color: ${this.currentTab === 'memory' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'memory' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">联动</button>
                         <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'llm' ? 'active' : ''}" data-tab="llm" aria-controls="tab-llm" aria-selected="${this.currentTab === 'llm'}" style="min-width: 0; border: none; background: ${this.currentTab === 'llm' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'llm' ? '700' : '500'}; color: ${this.currentTab === 'llm' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'llm' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">API</button>
                         <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'tts' ? 'active' : ''}" data-tab="tts" aria-controls="tab-tts" aria-selected="${this.currentTab === 'tts'}" style="min-width: 0; border: none; background: ${this.currentTab === 'tts' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'tts' ? '700' : '500'}; color: ${this.currentTab === 'tts' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'tts' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">TTS</button>
                         <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'image' ? 'active' : ''}" data-tab="image" aria-controls="tab-image" aria-selected="${this.currentTab === 'image'}" style="min-width: 0; border: none; background: ${this.currentTab === 'image' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'image' ? '700' : '500'}; color: ${this.currentTab === 'image' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'image' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">生图</button>
+                        <button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'worldbook' ? 'active' : ''}" data-tab="worldbook" aria-controls="tab-worldbook" aria-selected="${this.currentTab === 'worldbook'}" style="min-width: 0; border: none; background: ${this.currentTab === 'worldbook' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'worldbook' ? '700' : '500'}; color: ${this.currentTab === 'worldbook' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'worldbook' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">世界书</button>
                         ${isLobbyMode
                             ? `<button type="button" role="tab" class="settings-tab-btn yzp-settings-tab-button ${this.currentTab === 'lobby' ? 'active' : ''}" data-tab="lobby" aria-controls="tab-lobby" aria-selected="${this.currentTab === 'lobby'}" style="min-width: 0; border: none; background: ${this.currentTab === 'lobby' ? '#fff' : 'transparent'}; height: 27px; padding: 0; line-height: 27px; font-size: 12px; font-weight: ${this.currentTab === 'lobby' ? '700' : '500'}; color: ${this.currentTab === 'lobby' ? '#111' : '#666'}; border-radius: 10px; box-shadow: ${this.currentTab === 'lobby' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none'}; transition: all .18s ease; white-space: nowrap;">大厅</button>`
                             : ''}
@@ -3599,6 +3606,11 @@ export class SettingsApp {
                 <div class="phone-settings-tab-content ${this.currentTab === 'image' ? 'is-active' : 'is-hidden'}" id="tab-image" role="tabpanel" ${this.currentTab === 'image' ? '' : 'hidden'}>
                         ${this.renderImageGenerationSection()}
                     </div>
+                    <div class="phone-settings-tab-content ${this.currentTab === 'worldbook' ? 'is-active' : 'is-hidden'}" id="tab-worldbook" role="tabpanel" ${this.currentTab === 'worldbook' ? '' : 'hidden'}>
+                        <div class="phone-worldbook-settings" id="phone-worldbook-settings">
+                            <div class="phone-worldbook-status" role="status">正在读取世界书目录…</div>
+                        </div>
+                    </div>
                     ${isLobbyMode
                         ? `<div class="phone-settings-tab-content ${this.currentTab === 'lobby' ? 'is-active' : 'is-hidden'}" id="tab-lobby" role="tabpanel" ${this.currentTab === 'lobby' ? '' : 'hidden'}>
                             ${this.renderLobbyLinkSection(context)}
@@ -3612,6 +3624,12 @@ export class SettingsApp {
         this._arrangeGeneralSettingsSections();
         this._applySettingsThemeIsolation();
         this.bindEvents();
+        if (this.currentTab === 'worldbook') {
+            const container = document.querySelector('#yzp-settings-app #phone-worldbook-settings');
+            const manager = window.VirtualPhone?.worldbookManager;
+            if (manager) manager.renderWorldbookSettings(container);
+            else if (container) container.textContent = '世界书初始化失败，请重新打开设置。';
+        }
     }
 
     _arrangeGeneralSettingsSections() {

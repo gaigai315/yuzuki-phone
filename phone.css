@@ -8306,6 +8306,194 @@ input:checked + .toggle-slider:before {
     box-sizing: border-box;
 }
 
+#phone-panel-content .phone-screen .phone-worldbook-search.phone-worldbook-book-search {
+    grid-template-columns: 18px minmax(0, 1fr) 30px auto;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-full-search {
+    grid-column: 4;
+    min-height: 30px;
+    margin: 0;
+    padding: 0 7px;
+    border: 1px solid rgba(127, 134, 144, 0.28);
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-full-search:disabled {
+    opacity: 0.5;
+}
+
+#phone-panel-content .phone-screen .settings-app #tab-worldbook {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-settings {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    color: var(--settings-text-color, #24272c);
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-settings-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 10px;
+    border: 1px solid rgba(127, 134, 144, 0.3);
+    border-radius: 8px;
+    background: rgba(127, 134, 144, 0.08);
+    font-size: 12px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-filter-select {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-filter-select::after {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+    content: '';
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-filter-select .phone-worldbook-app-filter {
+    appearance: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 36px !important;
+    margin: 0 !important;
+    padding: 0 17px 0 2px !important;
+    border: 0 !important;
+    border-radius: 4px !important;
+    outline: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor !important;
+    font-size: 12px !important;
+    text-overflow: ellipsis;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-filter-select .phone-worldbook-app-filter:focus-visible {
+    background: rgba(96, 145, 191, 0.2) !important;
+    outline: 2px solid transparent !important;
+    outline-offset: -2px;
+}
+
+#phone-panel-content .phone-screen .settings-app.settings-has-wallpaper .phone-worldbook-settings-controls {
+    background: rgba(255, 255, 255, 0.64);
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-route-book {
+    grid-template-columns: minmax(0, 1fr) 18px;
+    width: 100%;
+    margin: 0 0 5px;
+    padding: 8px 12px;
+    border: 1px solid rgba(127, 134, 144, 0.3);
+    border-radius: 8px;
+    background: rgba(127, 134, 144, 0.08);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-route-book .phone-worldbook-source-meta {
+    display: block;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-route-entry {
+    display: block;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 12px;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    list-style: none;
+    cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-summary::-webkit-details-marker {
+    display: none;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-summary .phone-worldbook-entry-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-selection-status {
+    color: #59616b;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-summary > i {
+    justify-self: center;
+    font-size: 10px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-route-entry[open] > .phone-worldbook-entry-summary > i {
+    transform: rotate(90deg);
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-route-entry > .phone-worldbook-entry-preview {
+    margin: 4px 0 8px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+    gap: 4px 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 4px 6px 6px;
+    border: 1px solid #e0e3e7;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-all {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid #e0e3e7;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-apps label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    color: #24272c !important;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-entry-app-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    color: #24272c !important;
+    font-size: 12px;
+}
+
 #phone-panel-content .phone-worldbook-search-icon {
     color: currentColor !important;
     font-size: 12px !important;
@@ -8403,6 +8591,7 @@ input:checked + .toggle-slider:before {
 }
 
 #phone-panel-content .phone-worldbook-source-name {
+    display: block;
     overflow: hidden;
     color: var(--phone-global-text, #25282d);
     font-size: 13px;

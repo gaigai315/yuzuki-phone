@@ -141,7 +141,6 @@ export class AlbumView {
         const generationPromptContent = promptManager?.getPromptForFeature?.('story', 'generate')
             || generationPromptConfig.content
             || '';
-        const useStoryWorldbook = window.VirtualPhone?.worldbookManager?.getEnabled?.('story') ?? true;
         const wallpaperStyle = this.getWallpaperStyle();
         const html = `
             <div class="album-app album-story-settings-page album-wallpaper-shell" style="${wallpaperStyle}">
@@ -201,33 +200,6 @@ export class AlbumView {
                                 <small>生成 Tags 时自动带入当前角色卡和用户 Persona</small>
                             </span>
                             <span class="album-story-settings-state">已启用</span>
-                        </div>
-                        <label class="album-story-settings-context-row" for="album-story-use-worldbook" data-no-swipe-back>
-                            <span class="album-story-settings-row-icon" aria-hidden="true">
-                                <i class="fa-solid fa-book-open"></i>
-                            </span>
-                            <span class="album-story-settings-row-copy">
-                                <strong>使用酒馆世界书</strong>
-                                <small>只注入正文生图下方勾选的世界书条目</small>
-                            </span>
-                            <span class="st-phone-toggle-switch">
-                                <input type="checkbox" id="album-story-use-worldbook" ${useStoryWorldbook ? 'checked' : ''}>
-                                <span class="st-phone-toggle-slider"></span>
-                            </span>
-                        </label>
-                        <div class="phone-prompt-fold album-story-settings-fold album-story-worldbook-fold" data-default-open="false">
-                            <button type="button" class="phone-prompt-fold-header" data-no-swipe-back aria-expanded="false" aria-controls="album-story-worldbook-fold-content">
-                                <span class="phone-prompt-fold-main">
-                                    <span class="phone-prompt-fold-title">世界书选择</span>
-                                    <span class="phone-prompt-fold-desc">展开后勾选正文生图可使用的世界书与条目</span>
-                                </span>
-                                <i class="fa-solid fa-chevron-right phone-prompt-fold-arrow" aria-hidden="true"></i>
-                            </button>
-                            <div class="phone-prompt-fold-content" id="album-story-worldbook-fold-content" aria-hidden="true">
-                                <div id="album-story-worldbook-list" class="album-story-worldbook-list">
-                                    <div class="phone-worldbook-status">展开后读取当前可用世界书。</div>
-                                </div>
-                            </div>
                         </div>
                     </section>
 
@@ -597,40 +569,6 @@ export class AlbumView {
             fold.classList.toggle('is-open', open);
             header.setAttribute('aria-expanded', String(open));
             fold.querySelector('.phone-prompt-fold-content')?.setAttribute('aria-hidden', String(!open));
-            if (open && fold.classList.contains('album-story-worldbook-fold')) {
-                const list = fold.querySelector('#album-story-worldbook-list');
-                this.loadStoryWorldbookSelector(list);
-            }
-        });
-
-        const worldbookManager = window.VirtualPhone?.worldbookManager;
-        const worldbookList = root.querySelector('#album-story-worldbook-list');
-        root.querySelector('#album-story-use-worldbook')?.addEventListener('change', async (event) => {
-            const input = event.currentTarget;
-            const enabled = !!input.checked;
-            input.disabled = true;
-            try {
-                await worldbookManager?.setEnabled?.('story', enabled);
-                if (worldbookList) {
-                    delete worldbookList.dataset.albumWorldbookLoaded;
-                    if (worldbookList.closest('.album-story-worldbook-fold')?.classList.contains('is-open')) {
-                        await this.loadStoryWorldbookSelector(worldbookList, { force: true });
-                    } else {
-                        worldbookList.innerHTML = `<div class="phone-worldbook-status">${enabled ? '展开后读取当前可用世界书。' : '世界书注入已关闭。'}</div>`;
-                    }
-                }
-                this.app.phoneShell?.showNotification?.(
-                    '正文生图',
-                    enabled ? '已开启世界书注入' : '已关闭世界书注入',
-                    enabled ? '✅' : 'ℹ️'
-                );
-            } catch (error) {
-                console.error('保存正文生图世界书设置失败:', error);
-                input.checked = !enabled;
-                this.app.phoneShell?.showNotification?.('正文生图', '世界书设置保存失败', '⚠️');
-            } finally {
-                input.disabled = false;
-            }
         });
 
         const promptManager = window.VirtualPhone?.promptManager;
@@ -660,24 +598,6 @@ export class AlbumView {
             if (select) select.value = promptManager?.getActivePromptPresetId?.('story', 'generate') || '';
             this.app.phoneShell?.showNotification?.('正文生图', '已恢复默认生图提示词', '🔄');
         });
-    }
-
-    async loadStoryWorldbookSelector(container, options = {}) {
-        const manager = window.VirtualPhone?.worldbookManager;
-        if (!container || !manager) return;
-        if (container.dataset.albumWorldbookLoading === 'true') return;
-        if (container.dataset.albumWorldbookLoaded === 'true' && options.force !== true) return;
-        container.dataset.albumWorldbookLoading = 'true';
-        container.innerHTML = '<div class="phone-worldbook-status">正在读取当前可用世界书...</div>';
-        try {
-            await manager.renderWorldbookSelector(container, 'story', { force: options.force === true });
-            container.dataset.albumWorldbookLoaded = 'true';
-        } catch (error) {
-            console.warn('[Album] 正文生图世界书列表读取失败:', error);
-            container.innerHTML = '<div class="phone-worldbook-status is-error">世界书读取失败，请稍后重试。</div>';
-        } finally {
-            delete container.dataset.albumWorldbookLoading;
-        }
     }
 
 

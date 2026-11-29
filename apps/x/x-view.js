@@ -670,7 +670,6 @@ export class XView {
     renderSettings() {
         const runtime = typeof window !== 'undefined' ? window.VirtualPhone : null;
         const promptManager = runtime?.promptManager;
-        const worldbookManager = runtime?.worldbookManager;
         promptManager?.ensureLoaded?.();
         const defaultPrompts = promptManager?.getDefaultPrompts?.() || {};
         const overrideConfig = promptManager?.prompts?.x?.override
@@ -680,7 +679,6 @@ export class XView {
             || overrideConfig.content
             || '';
         const prompt = promptManager?.getPromptForFeature?.('x', 'feed') || '';
-        const useWorldbook = worldbookManager?.getEnabled?.('x') ?? true;
         const contextSettings = this.app.xData.getGenerationContextSettings();
 
         return `
@@ -717,32 +715,6 @@ export class XView {
                                 <span class="xapp-settings-toggle-track" aria-hidden="true"></span>
                             </label>
                         </div>
-
-                        <div class="xapp-settings-toggle-row">
-                            <div class="xapp-settings-row-copy">
-                                <strong>使用酒馆世界书</strong>
-                                <span>生成 X 内容时注入下方勾选的世界书，选择状态跟随当前角色卡。</span>
-                            </div>
-                            <label class="xapp-settings-toggle" aria-label="使用酒馆世界书">
-                                <input id="xapp-use-worldbook" class="xapp-settings-toggle-input" type="checkbox" role="switch" ${useWorldbook ? 'checked' : ''}>
-                                <span class="xapp-settings-toggle-track" aria-hidden="true"></span>
-                            </label>
-                        </div>
-
-                        <details class="xapp-settings-fold xapp-settings-worldbook-fold">
-                            <summary class="xapp-settings-fold-trigger">
-                                <span class="xapp-settings-fold-copy">
-                                    <strong>世界书选择</strong>
-                                    <span>展开后勾选要注入 X 内容生成的酒馆世界书</span>
-                                </span>
-                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                            </summary>
-                            <div class="xapp-settings-fold-content">
-                                <div id="xapp-worldbook-list" class="xapp-settings-worldbook-list">
-                                    <div class="xapp-settings-status">正在读取当前可用世界书...</div>
-                                </div>
-                            </div>
-                        </details>
                     </section>
 
                     <section class="xapp-settings-section xapp-settings-prompt-section">
@@ -2195,30 +2167,6 @@ export class XView {
             notify: (title, message, icon) => this.app.phoneShell.showNotification?.(title, message, icon)
         });
 
-        this.renderXWorldbookList(root);
-        root.querySelector('#xapp-use-worldbook')?.addEventListener('change', async (event) => {
-            const input = event.currentTarget;
-            const enabled = !!input.checked;
-            input.disabled = true;
-
-            try {
-                const manager = runtime?.worldbookManager;
-                if (typeof manager?.setEnabled !== 'function') {
-                    throw new Error('世界书管理器未初始化');
-                }
-                await manager.setEnabled('x', enabled);
-                input.checked = manager.getEnabled?.('x') ?? enabled;
-                await this.renderXWorldbookList(root);
-            } catch (error) {
-                console.error('[X] 保存世界书开关失败:', error);
-                input.checked = !enabled;
-                this.app.phoneShell.showNotification?.('X', '世界书开关保存失败', '×');
-                await this.renderXWorldbookList(root);
-            } finally {
-                input.disabled = false;
-            }
-        });
-
         const bindContextToggle = (selector, settingName, failureMessage) => {
             root.querySelector(selector)?.addEventListener('change', async (event) => {
                 const input = event.currentTarget;
@@ -2623,14 +2571,6 @@ export class XView {
         }
         indicator.style.height = '0px';
         inner.innerHTML = '';
-    }
-
-    async renderXWorldbookList(root = document.querySelector('.phone-view-current .xapp-root')) {
-        const container = root?.querySelector('#xapp-worldbook-list');
-        const runtime = typeof window !== 'undefined' ? window.VirtualPhone : null;
-        const manager = runtime?.worldbookManager;
-        if (!container || !manager) return;
-        await manager.renderWorldbookSelector?.(container, 'x');
     }
 
     openProfileEditor(root = document.querySelector('.phone-view-current .xapp-root')) {

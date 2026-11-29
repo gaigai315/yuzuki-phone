@@ -3,7 +3,7 @@
  *  游戏大厅入口
  * ======================================================== */
 
-import { PokerApp } from './poker/poker-app.js';
+import { PokerApp } from './poker/poker-app.js?r=20261129-worldbook-settings';
 import { Game2048Data } from './game2048/game2048-data.js';
 import { Game2048View } from './game2048/game2048-view.js';
 import { SudokuData } from './sudoku/sudoku-data.js';

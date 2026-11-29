@@ -18,7 +18,6 @@ export class PokerView {
         this._wagerModalValue = '';
         this._wagerModalDefault = 0;
         this._setupOpen = false;
-        this._settingsOpen = false;
         this._pokerSettingsOpen = false;
         this._aiErrorDialog = null;
         this._shareOverlayOpen = false;
@@ -41,9 +40,6 @@ export class PokerView {
                         <div class="games-title">游戏</div>
                         <div class="games-subtitle">选择一个游戏开始</div>
                     </div>
-                    <button class="games-icon-btn" id="games-settings-open" type="button" title="游戏设置">
-                        <i class="fa-solid fa-gear"></i>
-                    </button>
                 </div>
 
                 <div class="games-lobby-content">
@@ -123,7 +119,6 @@ export class PokerView {
                     </button>
                 </div>
                 ${this._renderPokerSetupOverlay()}
-                ${this._renderSettingsOverlay()}
                 ${this._renderPokerSettingsOverlay()}
                 ${this._renderAiErrorDialog()}
             </div>
@@ -189,7 +184,6 @@ export class PokerView {
                 </div>
                 ${this._renderWagerModal()}
                 ${this._renderShareOverlay()}
-                ${this._renderSettingsOverlay()}
                 ${this._renderAiErrorDialog()}
             </div>
         `;
@@ -270,38 +264,6 @@ export class PokerView {
                         <button class="games-player-count-btn" id="games-poker-setup-cancel" type="button">取消</button>
                         <button class="games-primary-btn games-start-btn" id="games-start-poker" type="button" ${canStart ? '' : 'disabled'}>开始游戏</button>
                     </div>
-                </div>
-            </div>
-        `;
-    }
-
-    _renderSettingsOverlay() {
-        if (!this._settingsOpen) return '';
-        const worldbookChecked = this.app.isGamesWorldbookEnabled() ? 'checked' : '';
-        return `
-            <div class="games-settings-overlay" id="games-settings-overlay">
-                <div class="games-settings-panel">
-                    <div class="games-settings-head">
-                        <div>
-                            <div class="games-game-title">游戏设置</div>
-                            <div class="games-game-desc">所有游戏共用的世界书注入</div>
-                        </div>
-                        <button class="games-icon-btn" id="games-settings-close" type="button" title="关闭">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                    <section class="games-general-worldbook-settings" aria-label="游戏通用世界书设置">
-                        <div class="games-prompt-title">游戏通用世界书</div>
-                        <div class="games-prompt-desc">勾选结果统一用于狼人杀、德州扑克、谁是卧底等需要 AI 的游戏。</div>
-                        <label class="games-setting-toggle">
-                            <span>启用世界书注入</span>
-                            <input id="games-worldbook-enabled" type="checkbox" ${worldbookChecked}>
-                        </label>
-                        <div class="games-setting-desc">发送游戏 AI 请求时读取下方勾选内容；未勾选的世界书不会读取。</div>
-                        <div class="games-worldbook-list" id="games-worldbook-list">
-                            <div class="games-setting-desc">正在读取当前可用世界书...</div>
-                        </div>
-                    </section>
                 </div>
             </div>
         `;
@@ -529,10 +491,6 @@ export class PokerView {
         document.getElementById('games-open-werewolf')?.addEventListener('click', () => {
             this.app.openWerewolf();
         });
-        document.getElementById('games-settings-open')?.addEventListener('click', () => {
-            this._settingsOpen = true;
-            this.renderLobby();
-        });
         document.getElementById('games-poker-setup-cancel')?.addEventListener('click', () => {
             this._setupOpen = false;
             this.renderLobby();
@@ -593,10 +551,6 @@ export class PokerView {
     }
 
     _bindPokerEvents() {
-        document.getElementById('games-settings-open')?.addEventListener('click', () => {
-            this._settingsOpen = true;
-            this.renderPoker();
-        });
         document.getElementById('games-share-poker')?.addEventListener('click', () => {
             this._shareOverlayOpen = true;
             this._shareTarget = null;
@@ -758,25 +712,6 @@ export class PokerView {
     }
 
     _bindSettingsEvents() {
-        document.getElementById('games-settings-close')?.addEventListener('click', () => {
-            this._settingsOpen = false;
-            this.app.currentView === 'poker' ? this.renderPoker() : this.renderLobby();
-        });
-        document.getElementById('games-settings-overlay')?.addEventListener('click', e => {
-            if (e.target?.id !== 'games-settings-overlay') return;
-            this._settingsOpen = false;
-            this.app.currentView === 'poker' ? this.renderPoker() : this.renderLobby();
-        });
-        this.renderGamesWorldbookList();
-        document.getElementById('games-worldbook-enabled')?.addEventListener('change', async e => {
-            const enabled = !!e.target.checked;
-            await this.app.setGamesWorldbookEnabled(enabled);
-            if (enabled) this.renderGamesWorldbookList();
-            else {
-                const container = document.getElementById('games-worldbook-list');
-                if (container) container.innerHTML = '<div class="games-setting-desc">世界书注入已关闭。</div>';
-            }
-        });
         document.getElementById('games-poker-prompt-save')?.addEventListener('click', () => {
             this.app.setPokerPrompt(document.getElementById('games-poker-ai-prompt')?.value || '');
             this.app.phoneShell?.showNotification?.('德州扑克设置', '提示词已保存', '✅');
@@ -827,7 +762,7 @@ export class PokerView {
     }
 
     isPokerComposing() {
-        if (this._actionPanelOpen || this._wagerModalOpen || this._shareOverlayOpen || this._settingsOpen || this._pokerSettingsOpen) return true;
+        if (this._actionPanelOpen || this._wagerModalOpen || this._shareOverlayOpen || this._pokerSettingsOpen) return true;
         const input = document.querySelector('.phone-view-current #games-action-input') || document.getElementById('games-action-input');
         const inputText = String(input?.value || this._pendingChatInput || '').trim();
         const inputFocused = !!input && document.activeElement === input;
@@ -1007,13 +942,6 @@ export class PokerView {
         if (!dot) return;
         dot.classList.remove('dot-green', 'dot-yellow', 'dot-red');
         dot.classList.add(this.app.getPokerStatusDotClass?.() || 'dot-green');
-    }
-
-    async renderGamesWorldbookList() {
-        const container = document.getElementById('games-worldbook-list');
-        const manager = window.VirtualPhone?.worldbookManager;
-        if (!container || !manager) return;
-        await manager.renderWorldbookSelector(container, 'games');
     }
 
     _openWagerModal(action, defaultAmount, initialAmount) {

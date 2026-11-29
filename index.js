@@ -56,14 +56,14 @@ import {
 
 const ST_PHONE_BASE_URL = new URL('./', import.meta.url).href;
 const ST_PHONE_VERSION = '1.7.2';
-const ST_PHONE_CSS_REVISION = '20261118-online-group-invitation';
-const ST_PHONE_APP_SWIPE_REVISION = '20261002-wechat-chat-return';
-const ST_PHONE_ALBUM_MODULE_REVISION = '20261114-stable-picture-icons';
-const ST_PHONE_WECHAT_MODULE_REVISION = '20261120-story-call-end';
-const ST_PHONE_WEIBO_MODULE_REVISION = '20261002-first-return-guard';
-const ST_PHONE_X_MODULE_REVISION = '20261010-publish-guard';
-const ST_PHONE_HONEY_ASSET_REVISION = '20261003-theme-media-recovery';
-const ST_PHONE_WANGXIANG_MODULE_REVISION = '20261106-cleanup-actions';
+const ST_PHONE_CSS_REVISION = '20261129-worldbook-filter-focus';
+const ST_PHONE_APP_SWIPE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_ALBUM_MODULE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_WECHAT_MODULE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_WEIBO_MODULE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_X_MODULE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_HONEY_ASSET_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_WANGXIANG_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_GLOBAL_CSS_URL = new URL(`./phone.css?v=${ST_PHONE_VERSION}&r=${ST_PHONE_CSS_REVISION}`, import.meta.url).href;
 const ST_PHONE_REGULAR_FONT_URL = new URL('./assets/vendor/fontawesome/fa-regular-400.woff2', import.meta.url).href;
 const ST_PHONE_HONEY_MODULE_URL = new URL(`./apps/honey/honey-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_HONEY_ASSET_REVISION}`, import.meta.url).href;
@@ -169,7 +169,9 @@ const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
     date: '2026-11-26',
     items: [
-        "【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。"
+        "【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。",
+        "【优化】世界书目录只加载书名，打开条目、搜索全文或生成回复时才逐本读取需要的内容，减少世界书较多时的内存占用。",
+        "【新增】世界书统一在「设置 → 世界书」管理。逐条勾选使用的 App，全选即共享，全不勾选即不使用。支持按 App 查看，原有勾选随角色卡保留。"
     ]
 };
 
@@ -1494,7 +1496,7 @@ if (window.GGP_Loaded) {
         import('./config/prompt-manager.js?v=20261120-call-end-example'),  // 👈 取消懒加载
             import('./config/tts-manager.js?v=20260607-mimo-relay-worker'),
         import('./config/image-generation-manager.js?v=20261114-public-image-api'),
-            import('./config/worldbook-manager.js?v=20261021-worldbook-lazy-load')
+            import('./config/worldbook-manager.js?v=20261129-worldbook-entry-folds')
         ]);
 
         APPS = appsModule.APPS;
@@ -1570,7 +1572,7 @@ if (window.GGP_Loaded) {
     // 🔥 按需加载设置模块
     async function loadSettingsModule() {
         if (!SettingsApp) {
-            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261118-icon-upload-preview`);
+            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261129-worldbook-entry-checkboxes`);
             SettingsApp = module.SettingsApp;
         }
         return SettingsApp;
@@ -12252,7 +12254,7 @@ if (window.GGP_Loaded) {
                             phoneShell?.showNotification('错误', '微信模块加载失败', '❌');
                         });
                 } else if (appId === 'diary') {
-                    import(`./apps/diary/diary-app.js?v=${ST_PHONE_VERSION}&r=20261114-hidden-state`)
+                    import(`./apps/diary/diary-app.js?v=${ST_PHONE_VERSION}&r=20261129-worldbook-settings`)
                         .then(module => {
                             try {
                                 if (!window.VirtualPhone.diaryApp) {

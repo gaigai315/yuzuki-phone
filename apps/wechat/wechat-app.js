@@ -9388,7 +9388,6 @@ export class WechatApp {
         const shellBg = this._getMainShellBackgroundConfig();
         const wechatTextColor = normalizePhoneHexColor(this.storage.get('phone-wechat-text-color'), '#000000');
         const settingsContentStyle = shellBg.contentBgStyle || 'background: var(--wechat-readable-surface, #FFFFFF);';
-        const useWechatWorldbook = window.VirtualPhone?.worldbookManager?.getEnabled?.('wechat') ?? true;
         const userInfo = this.wechatData.getUserInfo();
         const momentsBackground = String(userInfo?.momentsBackground || '').trim();
         const chatCssState = this._ensureChatCssPresetState();
@@ -9438,39 +9437,6 @@ export class WechatApp {
         </div>
     </div>
 </div>
-
-                <!-- 生成上下文设置 -->
-                <div style="background: var(--wechat-readable-surface, #FFFFFF); border-radius: 12px; margin: 15px; padding: 15px;">
-                    <div style="font-size: 14px; font-weight: 600; color: #333; margin-bottom: 12px;">
-                        生成上下文
-                    </div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-                        <div style="min-width: 0;">
-                            <div style="font-size: 14px; color: #222;">使用酒馆世界书</div>
-                            <div style="font-size: 12px; color: #888; line-height: 1.45; margin-top: 4px;">
-                                开启后，微信生成会注入下方勾选的酒馆世界书；不受酒馆启用状态影响。
-                            </div>
-                        </div>
-                        <label class="toggle-switch" style="flex: 0 0 auto;">
-                            <input type="checkbox" id="wechat-use-worldbook" ${useWechatWorldbook ? 'checked' : ''}>
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="phone-prompt-fold wechat-worldbook-fold" data-default-open="false" style="margin-top: 12px;">
-                        <div class="phone-prompt-fold-header">
-                            <div class="phone-prompt-fold-main">
-                                <div class="phone-prompt-fold-title">世界书选择</div>
-                                <div class="phone-prompt-fold-desc">展开后勾选要注入的酒馆世界书</div>
-                            </div>
-                            <i class="fa-solid fa-chevron-right phone-prompt-fold-arrow"></i>
-                        </div>
-                        <div class="phone-prompt-fold-content">
-                            <div id="wechat-worldbook-list">
-                                <div style="font-size: 12px; color: #888; padding: 8px 0;">正在读取当前可用世界书...</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- 功能提示词设置 -->
                 <div style="background: var(--wechat-readable-surface, #FFFFFF); border-radius: 12px; margin: 15px; padding: 15px;">
@@ -9937,7 +9903,6 @@ export class WechatApp {
     `;
 
         this.phoneShell.setContent(html);
-        this.renderWechatWorldbookList();
         bindPhoneColorPickers(document.getElementById('wechat-text-color-trigger')?.closest('.wechat-app'), {
             storage: this.storage,
             previewColor: color => this._applyWechatTextColor(color),
@@ -10281,17 +10246,6 @@ export class WechatApp {
             this.phoneShell.showNotification('已删除预设', profile.name, '✅');
         });
 
-        document.getElementById('wechat-use-worldbook')?.addEventListener('change', async (e) => {
-            const enabled = !!e.target.checked;
-            await window.VirtualPhone?.worldbookManager?.setEnabled?.('wechat', enabled);
-            if (enabled) this.renderWechatWorldbookList();
-            this.phoneShell.showNotification(
-                enabled ? '已开启' : '已关闭',
-                `微信生成${enabled ? '会' : '不会'}注入勾选的世界书`,
-                enabled ? '✅' : 'ℹ️'
-            );
-        });
-
         const toggleAlapiTokenBtn = document.getElementById('toggle-alapi-token-visibility');
         if (toggleAlapiTokenBtn) toggleAlapiTokenBtn.onclick = () => {
             const input = document.getElementById('alapi-token-input');
@@ -10313,13 +10267,6 @@ export class WechatApp {
             await window.VirtualPhone?.storage?.set('global_alapi_token', token);
             this.phoneShell.showNotification('保存成功', '表情包密钥已更新', '✅');
         };
-    }
-
-    async renderWechatWorldbookList() {
-        const container = document.getElementById('wechat-worldbook-list');
-        const manager = window.VirtualPhone?.worldbookManager;
-        if (!container || !manager) return;
-        await manager.renderWorldbookSelector(container, 'wechat');
     }
 
     showAvatarManager() {
