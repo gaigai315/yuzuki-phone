@@ -928,10 +928,17 @@ test('story tag generation uses the phone LLM API and stores returned tags', asy
     let requestMessages = null;
     let worldbookAppKey = '';
     let memoryFilterCallCount = 0;
+    let directVectorSearchCount = 0;
     globalThis.window = {
         addEventListener() {},
         power_user: {},
         YuzukiMemory: {
+            VectorStore: {
+                async search() {
+                    directVectorSearchCount += 1;
+                    return [{ text: 'duplicate vector memory' }];
+                }
+            },
             TaskRunner: {
                 filterContentByTags(content) {
                     memoryFilterCallCount += 1;
@@ -1053,6 +1060,7 @@ test('story tag generation uses the phone LLM API and stores returned tags', asy
         assert.match(requestMessages[4].content, /A rainy scene\./);
         assert.doesNotMatch(requestMessages[4].content, /PHONE HIDDEN|USER HIDDEN|MEMORY HIDDEN/);
         assert.equal(memoryFilterCallCount, 2);
+        assert.equal(directVectorSearchCount, 0);
         assert.equal(savedTags, '女性, 雨夜街道, looking back');
         assert.equal(app.storyImageOverlay.tagBackFloors.has(7), true);
     } finally {

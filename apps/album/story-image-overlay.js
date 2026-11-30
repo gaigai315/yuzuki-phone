@@ -466,8 +466,11 @@ export class StoryImageOverlay {
             // Keep the story image defaults when provider configuration is unavailable.
         }
         const ratio = configuredWidth / configuredHeight;
-        const width = Math.min(bounds.maxWidth, bounds.maxHeight * ratio);
-        const height = width / ratio;
+        // Tags 是文本面板，不随键盘压缩后的高度等比缩窄。
+        const width = stage.classList.contains('is-showing-back')
+            ? bounds.maxWidth
+            : Math.min(bounds.maxWidth, bounds.maxHeight * ratio);
+        const height = Math.min(bounds.maxHeight, width / ratio);
         stage.style.setProperty('--phone-story-image-empty-width', `${Math.round(width)}px`);
         stage.style.setProperty('--phone-story-image-empty-height', `${Math.round(height)}px`);
         stage.classList.add('has-fitted-empty');
@@ -489,8 +492,10 @@ export class StoryImageOverlay {
         if (!stage || !bounds || naturalWidth <= 0 || naturalHeight <= 0) return;
 
         const ratio = naturalWidth / naturalHeight;
-        const width = Math.min(bounds.maxWidth, bounds.maxHeight * ratio);
-        const height = width / ratio;
+        const width = stage.classList.contains('is-showing-back')
+            ? bounds.maxWidth
+            : Math.min(bounds.maxWidth, bounds.maxHeight * ratio);
+        const height = Math.min(bounds.maxHeight, width / ratio);
 
         stage.classList.remove('has-fitted-empty');
         stage.style.setProperty('--phone-story-image-fitted-width', `${Math.round(width)}px`);
