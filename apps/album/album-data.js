@@ -523,27 +523,15 @@ export class AlbumData {
     async deleteImage(pathLike) {
         const normalized = this.normalizePath(pathLike);
         if (!normalized) return { success: false, message: '媒体路径无效' };
-
-        const imageManager = window.VirtualPhone?.imageManager;
-        let deleteResult = { attempted: false, success: false };
-        if (imageManager?.deleteManagedBackgroundByPath) {
-            deleteResult = await imageManager.deleteManagedBackgroundByPath(normalized, { quiet: true });
-        }
-
-        await this.cleanupReferences(normalized);
-        await this._markDeleted(normalized);
-        await this._removeUploadIndexPath(normalized);
-        this.invalidateMediaCache();
-
+        const { results } = await this.deleteImages([normalized]);
+        const result = results[0];
         return {
-            success: true,
-            fileDeleted: !!deleteResult.success,
-            attempted: !!deleteResult.attempted,
-            message: deleteResult.success ? '文件已删除' : '媒体记录已删除'
+            ...result,
+            message: result.fileDeleted ? '文件已删除' : '媒体记录已删除'
         };
     }
 
-    async deleteImages(pathLikes = []) {
+    async deleteImages(pathLikes = [], options = {}) {
         const normalizedPaths = Array.from(new Set(
             (Array.isArray(pathLikes) ? pathLikes : [])
                 .map(path => this.normalizePath(path))
@@ -553,50 +541,77 @@ export class AlbumData {
             return { successCount: 0, failCount: 0, results: [] };
         }
 
-        const imageManager = window.VirtualPhone?.imageManager;
-        const results = [];
-        let successCount = 0;
-        let failCount = 0;
-
-        for (const path of normalizedPaths) {
-            let deleteResult = { attempted: false, success: false };
-            try {
-                if (imageManager?.deleteManagedBackgroundByPath) {
-                    deleteResult = await imageManager.deleteManagedBackgroundByPath(path, { quiet: true });
-                }
-                await this.cleanupReferences(path);
-                await this._markDeleted(path);
-                await this._removeUploadIndexPath(path);
-                successCount += 1;
-                results.push({ path, success: true, fileDeleted: !!deleteResult.success, attempted: !!deleteResult.attempted });
-            } catch (e) {
-                failCount += 1;
-                results.push({ path, success: false, error: e });
-            }
-        }
-
+        // 一次清理整批引用和索引，避免每张图片都遍历、序列化全部聊天数据。
+        // 先保存删除标记，即使页面在物理文件删除途中关闭，也不会重新显示破图。
+        const targets = new Set(normalizedPaths);
+        await this._markDeleted(targets);
+        await this._removeUploadIndexPath(targets);
+        await this.cleanupReferences(targets);
         this.invalidateMediaCache();
 
-        return { successCount, failCount, results };
+        const imageManager = window.VirtualPhone?.imageManager;
+        const results = new Array(normalizedPaths.length);
+        let nextIndex = 0;
+        let completed = 0;
+        const reportProgress = () => options.onProgress?.({ completed, total: normalizedPaths.length });
+        reportProgress();
+        const worker = async () => {
+            while (nextIndex < normalizedPaths.length) {
+                const index = nextIndex++;
+                const path = normalizedPaths[index];
+                let deletion = { attempted: false, success: false };
+                let error;
+                try {
+                    if (imageManager?.deleteManagedBackgroundByPath) {
+                        deletion = await imageManager.deleteManagedBackgroundByPath(path, {
+                            quiet: true,
+                            deferAlbumUpdates: true
+                        });
+                    }
+                } catch (e) {
+                    error = e;
+                }
+                results[index] = {
+                    path, success: true, fileDeleted: !!deletion.success,
+                    attempted: !!deletion.attempted || !!error, skipped: deletion.skipped, error
+                };
+                completed += 1;
+                reportProgress();
+                // 即使请求命中缓存或立即失败，也定期让出主线程更新进度。
+                if (completed % 20 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, normalizedPaths.length) }, worker));
+        window.dispatchEvent(new CustomEvent('phone:albumImageDeleted', {
+            detail: { paths: normalizedPaths }
+        }));
+        return {
+            successCount: results.length, failCount: 0, results,
+            fileFailCount: results.filter(result => result.attempted && !result.fileDeleted).length
+        };
     }
 
     async markMissingImage(pathLike) {
-        const normalized = this.normalizePath(pathLike);
-        if (!normalized || !this.isManagedMediaPath(normalized)) return false;
-        await this._markDeleted(normalized);
-        await this._removeUploadIndexPath(normalized);
+        return this.markMissingImages([pathLike]);
+    }
+
+    async markMissingImages(pathLikes = []) {
+        const targets = new Set([...this._toPathSet(pathLikes)].filter(path => this.isManagedMediaPath(path)));
+        if (!targets.size) return false;
+        await this._markDeleted(targets);
+        await this._removeUploadIndexPath(targets);
         this.invalidateMediaCache();
         return true;
     }
 
     async cleanupReferences(pathLike) {
-        const target = this.normalizePath(pathLike);
-        if (!target) return;
+        const target = this._toPathSet(pathLike);
+        if (!target.size) return;
 
         const imageManager = window.VirtualPhone?.imageManager;
         if (imageManager?.cache) {
             let changed = false;
-            if (this.normalizePath(imageManager.cache.wallpaper) === target) {
+            if (target.has(this.normalizePath(imageManager.cache.wallpaper))) {
                 imageManager.cache.wallpaper = null;
                 changed = true;
                 window.dispatchEvent(new CustomEvent('phone:updateWallpaper', { detail: { wallpaper: null } }));
@@ -606,7 +621,7 @@ export class AlbumData {
                 const group = imageManager.cache[groupKey];
                 if (!group || typeof group !== 'object') return;
                 Object.keys(group).forEach(key => {
-                    if (this.normalizePath(group[key]) === target) {
+                    if (target.has(this.normalizePath(group[key]))) {
                         delete group[key];
                         changed = true;
                     }
@@ -619,7 +634,7 @@ export class AlbumData {
             }
         }
 
-        if (this.normalizePath(this.storage?.get?.('phone-card-time-image')) === target) {
+        if (target.has(this.normalizePath(this.storage?.get?.('phone-card-time-image')))) {
             await this.storage.remove('phone-card-time-image');
             window.dispatchEvent(new CustomEvent('phone:updateWallpaper', { detail: { cardTimeImage: null } }));
         }
@@ -631,6 +646,7 @@ export class AlbumData {
     }
 
     async _cleanupStoryMessageReferences(target) {
+        target = this._toPathSet(target);
         const context = this._getContext();
         const chat = Array.isArray(context?.chat) ? context.chat : [];
         let changed = false;
@@ -641,7 +657,7 @@ export class AlbumData {
 
             if (Array.isArray(extra.media)) {
                 const selectedUrl = this._readStoryMediaUrl(extra.media[Number.parseInt(String(extra.media_index ?? ''), 10)]);
-                const nextMedia = extra.media.filter(item => this.normalizePath(this._readStoryMediaUrl(item)) !== target);
+                const nextMedia = extra.media.filter(item => !target.has(this.normalizePath(this._readStoryMediaUrl(item))));
                 if (nextMedia.length !== extra.media.length) {
                     extra.media = nextMedia;
                     const selectedIndex = nextMedia.findIndex(item => this._readStoryMediaUrl(item) === selectedUrl);
@@ -655,17 +671,17 @@ export class AlbumData {
             }
 
             if (Array.isArray(extra.image_swipes)) {
-                const nextSwipes = extra.image_swipes.filter(item => this.normalizePath(this._readStoryMediaUrl(item)) !== target);
+                const nextSwipes = extra.image_swipes.filter(item => !target.has(this.normalizePath(this._readStoryMediaUrl(item))));
                 if (nextSwipes.length !== extra.image_swipes.length) {
                     extra.image_swipes = nextSwipes;
                     changed = true;
                 }
             }
-            if (this.normalizePath(this._readStoryMediaUrl(this._readLegacyStoryExtraValue(extra, 'image'))) === target) {
+            if (target.has(this.normalizePath(this._readStoryMediaUrl(this._readLegacyStoryExtraValue(extra, 'image'))))) {
                 delete extra.image;
                 changed = true;
             }
-            if (this.normalizePath(extra[STORY_IMAGE_META_KEY]?.imageUrl) === target) {
+            if (target.has(this.normalizePath(extra[STORY_IMAGE_META_KEY]?.imageUrl))) {
                 delete extra[STORY_IMAGE_META_KEY].imageUrl;
                 changed = true;
             }
@@ -873,7 +889,7 @@ export class AlbumData {
         if (!store || typeof store !== 'object') return;
         let changed = false;
         Object.keys(store).forEach(key => {
-            if (key === this.deletedKey) return;
+            if (key === this.deletedKey || key === 'phone_album_upload_index') return;
             const result = this._removePathFromValue(store[key], target);
             if (result.changed) {
                 store[key] = result.value;
@@ -890,9 +906,10 @@ export class AlbumData {
     }
 
     _removePathFromValue(value, target, seen = new Set()) {
+        target = this._toPathSet(target);
         if (typeof value === 'string') {
             const trimmed = value.trim();
-            if (this.normalizePath(trimmed) === target) {
+            if (target.has(this.normalizePath(trimmed))) {
                 return { value: '', changed: true };
             }
             if (!trimmed.includes('/backgrounds/')) {
@@ -905,10 +922,9 @@ export class AlbumData {
                     return { value: JSON.stringify(result.value), changed: true };
                 }
             } catch (e) { }
-            if (trimmed.includes(target)) {
-                return { value: value.replaceAll(target, ''), changed: true };
-            }
-            return { value, changed: false };
+            // 按完整媒体地址匹配，避免 phone_a.png 误伤 phone_a.png.backup.png。
+            const next = value.replace(MANAGED_MEDIA_RE, match => target.has(this.normalizePath(match)) ? '' : match);
+            return { value: next, changed: next !== value };
         }
 
         if (value === null || value === undefined || typeof value !== 'object' || seen.has(value)) {
@@ -920,7 +936,7 @@ export class AlbumData {
             let changed = false;
             const next = [];
             value.forEach(item => {
-                if (typeof item === 'string' && this.normalizePath(item) === target) {
+                if (typeof item === 'string' && target.has(this.normalizePath(item))) {
                     changed = true;
                     return;
                 }
@@ -934,7 +950,7 @@ export class AlbumData {
         let changed = false;
         Object.keys(value).forEach(key => {
             const item = value[key];
-            if (typeof item === 'string' && this.normalizePath(item) === target) {
+            if (typeof item === 'string' && target.has(this.normalizePath(item))) {
                 delete value[key];
                 changed = true;
                 return;
@@ -958,22 +974,28 @@ export class AlbumData {
         }
     }
 
+    _toPathSet(pathLike) {
+        if (pathLike instanceof Set) return pathLike;
+        return new Set((Array.isArray(pathLike) ? pathLike : [pathLike])
+            .map(path => this.normalizePath(path)).filter(Boolean));
+    }
+
     async _markDeleted(pathLike) {
         const deleted = this._getDeletedSet();
-        const normalized = this.normalizePath(pathLike);
-        if (!normalized) return;
-        deleted.add(normalized);
-        await this.storage?.set?.(this.deletedKey, JSON.stringify(Array.from(deleted).slice(-500)));
+        const targets = this._toPathSet(pathLike);
+        if (!targets.size) return;
+        targets.forEach(path => deleted.add(path));
+        await this.storage?.set?.(this.deletedKey, JSON.stringify(Array.from(deleted)));
     }
 
     async _removeUploadIndexPath(pathLike) {
-        const target = this.normalizePath(pathLike);
-        if (!target) return;
+        const target = this._toPathSet(pathLike);
+        if (!target.size) return;
         try {
             const raw = this.storage?.get?.('phone_album_upload_index', '[]');
             const list = Array.isArray(raw) ? raw : JSON.parse(raw || '[]');
             if (!Array.isArray(list)) return;
-            const next = list.filter(item => this.normalizePath(item?.path || item) !== target);
+            const next = list.filter(item => !target.has(this.normalizePath(item?.path || item)));
             if (next.length === list.length) return;
             await this.storage?.set?.('phone_album_upload_index', JSON.stringify(next));
         } catch (e) { }

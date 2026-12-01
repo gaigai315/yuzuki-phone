@@ -58,7 +58,7 @@ const ST_PHONE_BASE_URL = new URL('./', import.meta.url).href;
 const ST_PHONE_VERSION = '1.7.2';
 const ST_PHONE_CSS_REVISION = '20261129-worldbook-filter-focus';
 const ST_PHONE_APP_SWIPE_REVISION = '20261129-worldbook-settings';
-const ST_PHONE_ALBUM_MODULE_REVISION = '20261201-tags-keyboard-width';
+const ST_PHONE_ALBUM_MODULE_REVISION = '20261201-album-bulk-delete';
 const ST_PHONE_WECHAT_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_WEIBO_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_X_MODULE_REVISION = '20261129-worldbook-settings';
@@ -167,11 +167,12 @@ const WECHAT_OFFLINE_INTEROP_PREFERENCE_SUFFIX = '-interop-preference';
 const WECHAT_MESSAGE_SOUND_URL = new URL('./assets/sounds/iphone-message-notification.mp3', ST_PHONE_BASE_URL).href;
 const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
-    date: '2026-11-26',
+    date: '2026-12-01',
     items: [
         "【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。",
         "【优化】世界书目录只加载书名，打开条目、搜索全文或生成回复时才逐本读取需要的内容，减少世界书较多时的内存占用。",
-        "【新增】世界书统一在「设置 → 世界书」管理。逐条勾选使用的 App，全选即共享，全不勾选即不使用。支持按 App 查看，原有勾选随角色卡保留。"
+        "【新增】世界书统一在「设置 → 世界书」管理。逐条勾选使用的 App，全选即共享，全不勾选即不使用。支持按 App 查看，原有勾选随角色卡保留。",
+        "【修复】相册全选删除大量图片时卡顿、删除后残留失效缩略图的问题。批量删除支持进度显示，完成后自动更新相册。"
     ]
 };
 
@@ -1544,7 +1545,7 @@ if (window.GGP_Loaded) {
         ] = await Promise.all([
             import(`./phone/phone-shell.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_CSS_REVISION}-20261115-view-layer-visibility`),
             import(`./phone/home-screen.js?v=${ST_PHONE_VERSION}&r=20261119-home-persona-avatar`),
-            import(`./apps/settings/image-upload.js?v=${ST_PHONE_VERSION}&r=20261108-original-background`)
+            import(`./apps/settings/image-upload.js?v=${ST_PHONE_VERSION}&r=20261201-album-bulk-delete`)
         ]);
 
         PhoneShell = phoneShellModule.PhoneShell;
@@ -1572,7 +1573,7 @@ if (window.GGP_Loaded) {
     // 🔥 按需加载设置模块
     async function loadSettingsModule() {
         if (!SettingsApp) {
-            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261129-worldbook-entry-checkboxes`);
+            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261201-album-bulk-delete`);
             SettingsApp = module.SettingsApp;
         }
         return SettingsApp;

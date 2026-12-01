@@ -6,12 +6,13 @@ const updateLog = JSON.parse(fs.readFileSync(new URL('../update-log.json', impor
 const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 const indexSource = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
 
-test('version 1.7.2 includes only the current payment announcement', () => {
+test('version 1.7.2 includes the approved album bulk deletion announcement', () => {
     assert.equal(manifest.version, '1.7.2');
     assert.ok(indexSource.includes("const ST_PHONE_VERSION = '1.7.2';"));
-    assert.deepEqual(updateLog.versions, {
-        '1.7.2': { date: '2026-11-26', items: ['【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。'] }
-    });
+    assert.deepEqual(Object.keys(updateLog.versions), ['1.7.2']);
+    const current = updateLog.versions['1.7.2'];
+    assert.equal(current.date, '2026-12-01');
+    assert.ok(current.items.some(item => item.includes('相册全选删除大量图片时卡顿')));
     assert.match(indexSource, /if \(!notes\?\.items\?\.length\) return false;/);
 });
 

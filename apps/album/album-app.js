@@ -5,8 +5,8 @@
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 
-import { AlbumData } from './album-data.js?v=1.4.4&r=20261021-album-lazy-folds';
-import { ALBUM_CSS_URL, AlbumView } from './album-view.js?r=20261129-worldbook-settings';
+import { AlbumData } from './album-data.js?r=20261201-album-bulk-delete';
+import { ALBUM_CSS_URL, AlbumView } from './album-view.js?r=20261201-album-bulk-delete';
 import { StoryImageOverlay } from './story-image-overlay.js?v=20261201-tags-keyboard-width';
 import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 import { resolveImageMime } from '../../config/image-mime.js';
@@ -907,7 +907,7 @@ export class AlbumApp {
 
     refreshIfVisible() {
         this.storyImageOverlay?.refresh();
-        if (this.albumView?.isBulkDeleting) return;
+        if (this.albumView?.isBulkDeleting || this.albumView?.isDeleting) return;
         const domCurrentView = document.querySelector('.phone-view-current');
         if (!domCurrentView?.querySelector?.('.album-app')) return;
         this.albumView.render();

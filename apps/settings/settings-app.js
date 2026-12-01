@@ -12,7 +12,7 @@
 // 设置APP
 import { normalizePhoneHexColor } from '../../config/phone-colors.js';
 import { bindPhoneColorPickers } from '../../phone/color-picker.js';
-import { ImageUploadManager } from './image-upload.js?v=20261108-original-background';
+import { ImageUploadManager } from './image-upload.js?v=20261201-album-bulk-delete';
 import { ImageCropper } from './image-cropper.js';
 import { AlbumData } from '../album/album-data.js';
 import { AlbumImagePicker } from '../album/album-image-picker.js';

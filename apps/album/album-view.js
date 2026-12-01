@@ -18,6 +18,8 @@ export class AlbumView {
         this.selectionMode = false;
         this.selectedPaths = new Set();
         this._missingImagePaths = new Set();
+        this._pendingMissingPaths = new Set();
+        this._missingImageTimer = null;
         this.isDeleting = false;
         this.isBulkDeleting = false;
         this.isBulkDownloading = false;
@@ -46,6 +48,7 @@ export class AlbumView {
     }
 
     render() {
+        if (this.isBulkDeleting) return;
         this.loadCSS();
         if (this.currentView === 'settings') {
             this.renderStoryImageSettings();
@@ -464,12 +467,15 @@ export class AlbumView {
             });
         });
         root.querySelectorAll('.album-tile img').forEach(img => {
-            img.addEventListener('error', async () => {
+            const index = Number.parseInt(img.closest('.album-tile')?.dataset?.index || '', 10);
+            const image = Number.isFinite(index) ? this.images[index] : null;
+            const onMissing = () => {
                 img.closest('.album-tile')?.classList.add('is-broken');
-                const index = Number.parseInt(img.closest('.album-tile')?.dataset?.index || '', 10);
-                const image = Number.isFinite(index) ? this.images[index] : null;
-                await this.handleMissingImage(image);
-            }, { once: true });
+                this.handleMissingImage(image);
+            };
+            img.addEventListener('error', onMissing, { once: true });
+            // 缓存中的 404 可能在事件绑定前就已失败。
+            if (img.complete && img.naturalWidth === 0) onMissing();
         });
         root.querySelectorAll('.album-tile video').forEach(video => {
             video.pause?.();
@@ -507,6 +513,7 @@ export class AlbumView {
         this._mediaRefreshScheduled = true;
         const run = () => {
             this._mediaRefreshScheduled = false;
+            if (this.isBulkDeleting) return;
             const previousSignature = this.images.map(image => `${image.path}:${image.sourceKey}`).join('|');
             const refreshed = this.app.albumData.refreshMediaCache?.() || this.images;
             const nextSignature = refreshed.map(image => `${image.path}:${image.sourceKey}`).join('|');
@@ -634,17 +641,36 @@ export class AlbumView {
     }
 
     async handleMissingImage(image) {
+        if (this.isBulkDeleting) return;
         if (!image?.path || this._missingImagePaths.has(image.path)) return;
         this._missingImagePaths.add(image.path);
-        try {
-            const changed = await this.app.albumData.markMissingImage?.(image.path);
-            if (changed) {
-                this.selectedPaths.delete(image.path);
-                requestAnimationFrame(() => this.render());
+        this._pendingMissingPaths.add(image.path);
+        if (this._missingImageTimer) return;
+        this._missingImageTimer = setTimeout(async () => {
+            const paths = [...this._pendingMissingPaths];
+            this._pendingMissingPaths.clear();
+            try {
+                const changed = await this.app.albumData.markMissingImages?.(paths);
+                if (changed) {
+                    paths.forEach(path => this.selectedPaths.delete(path));
+                    const currentView = document.querySelector('.phone-view-current');
+                    if (!this.isBulkDeleting && this.currentView === 'main' && currentView?.querySelector?.('.album-app')) {
+                        this.render();
+                    }
+                }
+            } catch (e) {
+                paths.forEach(path => this._missingImagePaths.delete(path));
+                console.warn('清理失效相册图片失败:', e);
+            } finally {
+                this._missingImageTimer = null;
+                const pending = [...this._pendingMissingPaths];
+                this._pendingMissingPaths.clear();
+                pending.forEach(path => {
+                    this._missingImagePaths.delete(path);
+                    this.handleMissingImage({ path });
+                });
             }
-        } catch (e) {
-            console.warn('清理失效相册图片失败:', image.path, e);
-        }
+        }, 80);
     }
 
     toggleSelected(index) {
@@ -848,18 +874,35 @@ export class AlbumView {
     }
 
     async deleteSelectedImages() {
-        if (this.isBulkDeleting || this.isDeleting) return;
+        if (this.isBulkDeleting || this.isDeleting || this.isBulkDownloading) return;
         const selected = this.images.filter(image => this.selectedPaths.has(image.path));
         if (selected.length === 0) return;
         const ok = window.confirm(`删除选中的 ${selected.length} 个项目吗？引用它们的页面或记录也会清空。`);
         if (!ok) return;
 
-        const deleteBtn = (document.querySelector('.phone-view-current') || document).querySelector('#album-delete-selected');
-        if (deleteBtn) deleteBtn.disabled = true;
+        const root = (document.querySelector('.phone-view-current') || document).querySelector('.album-app');
         this.isBulkDeleting = true;
+        if (this._missingImageTimer) {
+            clearTimeout(this._missingImageTimer);
+            this._missingImageTimer = null;
+        }
+        this._pendingMissingPaths.forEach(path => this._missingImagePaths.delete(path));
+        this._pendingMissingPaths.clear();
+        root?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        const title = root?.querySelector('.album-title');
+        if (title) title.textContent = `正在清理 ${selected.length} 项…`;
         try {
-            const result = await this.app.albumData.deleteImages(selected.map(image => image.path));
-            this.app.phoneShell?.showNotification?.('相册', `已删除 ${result.successCount} 个项目`, '🗑️');
+            // 先让浏览器显示状态，避免大批量清理时看起来没有响应。
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const result = await this.app.albumData.deleteImages(selected.map(image => image.path), {
+                onProgress: ({ completed, total }) => {
+                    if (title) title.textContent = `正在删除 ${completed} / ${total}`;
+                }
+            });
+            const message = result.fileFailCount
+                ? `已移除 ${result.successCount} 个项目，${result.fileFailCount} 个服务器文件未能删除`
+                : `已删除 ${result.successCount} 个项目`;
+            this.app.phoneShell?.showNotification?.('相册', message, result.fileFailCount ? '⚠️' : '🗑️');
         } catch (e) {
             console.error('批量删除相册媒体失败:', e);
             this.app.phoneShell?.showNotification?.('相册', '批量删除失败', '⚠️');

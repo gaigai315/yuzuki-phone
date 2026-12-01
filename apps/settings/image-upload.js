@@ -361,7 +361,7 @@ export class ImageUploadManager {
         if (!path || !/^\/backgrounds\/phone_[^?#]+/i.test(path)) return;
         const deleted = this._readAlbumDeletedSet();
         deleted.add(path);
-        await this.storage.set(this.albumDeletedKey, JSON.stringify(Array.from(deleted).slice(-500)));
+        await this.storage.set(this.albumDeletedKey, JSON.stringify(Array.from(deleted)));
     }
 
     async _unmarkAlbumDeletedPath(pathLike) {
@@ -369,7 +369,7 @@ export class ImageUploadManager {
         if (!path) return;
         const deleted = this._readAlbumDeletedSet();
         if (!deleted.delete(path)) return;
-        await this.storage.set(this.albumDeletedKey, JSON.stringify(Array.from(deleted).slice(-500)));
+        await this.storage.set(this.albumDeletedKey, JSON.stringify(Array.from(deleted)));
     }
 
     async _removeAlbumUploadIndexPath(pathLike) {
@@ -563,32 +563,42 @@ export class ImageUploadManager {
             // 忽略 header 构建失败，继续尝试最基础删除请求
         }
         const attempts = [
-            () => fetch('/api/backgrounds/delete', {
+            signal => fetch('/api/backgrounds/delete', {
                 method: 'POST',
+                signal,
                 headers,
                 body: JSON.stringify({ bg: filename })
             }),
-            () => fetch('/api/backgrounds/delete', {
+            signal => fetch('/api/backgrounds/delete', {
                 method: 'POST',
+                signal,
                 headers,
                 body: JSON.stringify({ filename })
             }),
-            () => fetch('/api/backgrounds/delete', {
+            signal => fetch('/api/backgrounds/delete', {
                 method: 'POST',
+                signal,
                 headers,
                 body: JSON.stringify({ file: filename })
             }),
-            () => fetch(`/api/backgrounds/delete?bg=${encodeURIComponent(filename)}`, {
+            signal => fetch(`/api/backgrounds/delete?bg=${encodeURIComponent(filename)}`, {
                 method: 'DELETE',
+                signal,
                 headers
             })
         ];
 
         for (const request of attempts) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 15000);
             try {
-                const resp = await request();
+                const resp = await request(controller.signal);
                 if (resp?.ok) return true;
-            } catch (e) { }
+            } catch (e) {
+                if (controller.signal.aborted) return false;
+            } finally {
+                clearTimeout(timeout);
+            }
         }
         return false;
     }
@@ -630,7 +640,8 @@ export class ImageUploadManager {
         if (!success && options.quiet !== true) {
             console.warn('[ImageUpload] 删除旧文件失败:', filename);
         }
-        if (success) {
+        // 相册批量删除由调用方统一保存索引并发送一次刷新事件。
+        if (success && options.deferAlbumUpdates !== true) {
             await this._markAlbumDeletedPath(pathLike);
             await this._removeAlbumUploadIndexPath(pathLike);
             window.dispatchEvent(new CustomEvent('phone:albumImageDeleted', {
