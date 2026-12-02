@@ -7,7 +7,7 @@
 
 import { PHONE_CONFIG } from '../../config/apps.js';
 
-export const ALBUM_CSS_URL = new URL('./album.css?v=1.2.3&r=20261114-stable-picture-icons', import.meta.url).href;
+export const ALBUM_CSS_URL = new URL('./album.css?v=1.2.3&r=20261203-tags-readonly', import.meta.url).href;
 
 export class AlbumView {
     constructor(app) {
@@ -740,6 +740,9 @@ export class AlbumView {
         const image = this.images[index];
         if (!image) return;
         const isVideo = image.mediaType === 'video';
+        const previewImages = this.getVisibleImages();
+        const previewIndex = previewImages.findIndex(item => item.path === image.path);
+        this.pausePreview();
         this.previewOpen = true;
         const root = (document.querySelector('.phone-view-current') || document).querySelector('.album-app');
         root?.querySelector('.album-preview')?.remove();
@@ -766,17 +769,25 @@ export class AlbumView {
                         ? `<video class="album-preview-video" src="${this.escapeAttr(image.src)}" playsinline webkit-playsinline preload="auto"></video><button type="button" class="album-preview-video-replay" aria-label="重新播放视频" title="重新播放视频" hidden><i class="fa-solid fa-play"></i></button>`
                         : `<img class="album-preview-image" src="${this.escapeAttr(image.src)}" alt="">`}
                 </div>
-                <div class="album-preview-meta">
-                    <div class="album-preview-name">${this.escapeHtml(image.filename)}</div>
-                    <div class="album-preview-path">${this.escapeHtml(image.path)}</div>
-                    <div class="album-preview-tags">
-                        ${image.sources.slice(0, 4).map(source => `<span>${this.escapeHtml(source)}</span>`).join('')}
-                    </div>
-                </div>
+                <nav class="album-preview-navigation" aria-label="切换预览">
+                    <button type="button" class="album-preview-nav" data-album-preview-step="-1" ${previewIndex <= 0 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left" aria-hidden="true"></i><span>上一张</span></button>
+                    <span class="album-preview-counter" aria-live="polite">${previewIndex + 1} / ${previewImages.length}</span>
+                    <button type="button" class="album-preview-nav" data-album-preview-step="1" ${previewIndex < 0 || previewIndex >= previewImages.length - 1 ? 'disabled' : ''}><span>下一张</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                </nav>
             </div>
         `;
 
         root?.appendChild(overlay);
+        overlay.querySelectorAll('[data-album-preview-step]').forEach(button => {
+            button.addEventListener('click', event => {
+                event.stopPropagation();
+                if (this.isDeleting) return;
+                const next = previewImages[previewIndex + Number(button.dataset.albumPreviewStep)];
+                if (!next) return;
+                const nextIndex = this.images.findIndex(item => item.path === next.path);
+                if (nextIndex >= 0) this.openPreview(nextIndex);
+            });
+        });
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) this.closePreview();
         });

@@ -298,7 +298,7 @@ export class StoryImageOverlay {
                                             ${providerLabel ? `<small class="phone-story-image-provider" title="当前正文生图供应商：${this.escapeAttr(providerLabel)}">${this.escapeHtml(providerLabel)}</small>` : ''}
                                         </div>
                                     </div>
-                                    <textarea class="phone-story-image-tags" rows="8" placeholder="可手动填写 Tags，也可自动生成" ${editingTags ? '' : 'readonly'} ${anyBusy ? 'disabled' : ''}>${this.escapeHtml(tags)}</textarea>
+                                    <textarea class="phone-story-image-tags" rows="8" placeholder="可手动填写 Tags，也可自动生成" ${editingTags ? '' : 'readonly tabindex="-1"'} ${anyBusy ? 'disabled' : ''}>${this.escapeHtml(tags)}</textarea>
                                 </div>
                                 ${showTagBack ? `
                                     <button type="button" class="phone-story-image-return" aria-label="返回图片正面" title="返回图片">
@@ -569,6 +569,8 @@ export class StoryImageOverlay {
         const setEditingState = editing => {
             if (!tagsInput || !editButton) return;
             tagsInput.readOnly = !editing;
+            tagsInput.tabIndex = editing ? 0 : -1;
+            if (!editing) tagsInput.blur?.();
             editButton.classList.toggle('is-editing', editing);
             editButton.setAttribute('aria-label', editing ? '保存 Tags' : '编辑 Tags');
             editButton.setAttribute('title', editing ? '保存 Tags' : '编辑 Tags');
@@ -577,6 +579,13 @@ export class StoryImageOverlay {
             icon?.classList.toggle('fa-check', editing);
         };
 
+        // readonly 文本框仍可获得焦点；阅读状态下阻止光标，同时保留触摸滚动。
+        tagsInput?.addEventListener('mousedown', event => {
+            if (tagsInput.readOnly) event.preventDefault();
+        });
+        tagsInput?.addEventListener('focus', () => {
+            if (tagsInput.readOnly) tagsInput.blur?.();
+        });
         tagsInput?.addEventListener('input', () => {
             this.setTagDraft(floor.floor, tagsInput.value);
             const imageButton = root.querySelector('.phone-story-image-action.is-image');

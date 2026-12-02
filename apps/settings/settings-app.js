@@ -1585,6 +1585,30 @@ export class SettingsApp {
                         font-weight: 700;
                         line-height: 1.35;
                     }
+                    #phone-panel-content .phone-screen #yzp-settings-app button.phone-api-profile-rename,
+                    #phone-panel-content .phone-screen #yzp-settings-app button.phone-api-profile-rename:is(:hover, :active, :focus) {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 28px;
+                        height: 28px;
+                        min-width: 28px;
+                        margin: 0;
+                        padding: 0;
+                        border: none !important;
+                        border-radius: 0 !important;
+                        background: transparent !important;
+                        appearance: none;
+                        color: #6b8294;
+                        font-size: 12px;
+                        line-height: 1;
+                        box-shadow: none !important;
+                        cursor: pointer;
+                    }
+                    #phone-panel-content .phone-screen #yzp-settings-app button.phone-api-profile-rename::before,
+                    #phone-panel-content .phone-screen #yzp-settings-app button.phone-api-profile-rename::after {
+                        content: none !important;
+                    }
                     #yzp-settings-app .phone-api-panel-title i,
                     #yzp-settings-app .phone-api-field-label i {
                         width: 16px;
@@ -3180,7 +3204,7 @@ export class SettingsApp {
                             </div>
 
                             <div id="phone-api-profile-details" class="phone-api-panel phone-api-profile-panel" style="display: none;">
-                                <div class="phone-api-panel-title"><span>API 预设</span></div>
+                                <div class="phone-api-panel-title"><span>API 预设</span><button type="button" id="phone-api-profile-rename" class="phone-api-profile-rename" title="重命名当前预设" aria-label="重命名当前 API 预设"><i class="fa-solid fa-pencil" aria-hidden="true"></i></button></div>
                                 <div class="phone-api-profile-body">
                                     <div class="phone-api-profile-field">
                                         <div class="phone-api-field-label">预设名称</div>
@@ -11540,7 +11564,7 @@ export class SettingsApp {
             if (!select) return;
             const options = ['<option value="">-- 选择预设 --</option>'];
             config.profiles.forEach((p, idx) => {
-                options.push(`<option value="${idx}">${p.name}</option>`);
+                options.push(`<option value="${idx}">${this._escapeHtml(p.name)}</option>`);
             });
             select.innerHTML = options.join('');
 
@@ -11703,6 +11727,36 @@ export class SettingsApp {
                 renderAppRouteSelects(saved);
             });
         });
+
+        // 重命名时同步按名称绑定的 App 路由，保留尚未保存的表单内容。
+        const apiProfileRenameBtn = document.getElementById('phone-api-profile-rename');
+        if (apiProfileRenameBtn) {
+            apiProfileRenameBtn.onclick = async () => {
+                const idx = parseInt(apiProfileSelect?.value, 10);
+                const config = readApiConfig();
+                const target = Number.isInteger(idx) ? config.profiles[idx] : null;
+                if (!target) {
+                    alert('请先选择一个预设');
+                    return;
+                }
+                const name = String(prompt('修改当前 API 预设名称', target.name) || '').trim();
+                if (!name || name === target.name) return;
+                if (config.profiles.some((profile, index) => index !== idx && profile.name === name)) {
+                    alert(`预设“${name}”已存在，请换一个名称。`);
+                    return;
+                }
+                const oldName = target.name;
+                target.name = name;
+                if (config.activeProfileName === oldName) config.activeProfileName = name;
+                Object.keys(config.appProfileRoutes || {}).forEach((appId) => {
+                    if (config.appProfileRoutes[appId] === oldName) config.appProfileRoutes[appId] = name;
+                });
+                const saved = await saveApiConfig(config);
+                renderProfileSelect(saved);
+                renderAppRouteSelects(saved);
+                if (apiProfileSelect) apiProfileSelect.value = String(idx);
+            };
+        }
 
         // 2.6 新建预设
         const apiProfileSaveBtn = document.getElementById('phone-api-profile-save');
