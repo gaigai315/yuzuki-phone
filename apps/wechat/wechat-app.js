@@ -9203,6 +9203,12 @@ export class WechatApp {
                         <div style="font-size: 11px; color: #8e8e93; line-height: 1.45; margin-top: 5px;">
                             生成 [用户照片] 时会拼在 AI 图片描述前面，用于固定用户外观。
                         </div>
+                        <div style="font-size: 15px; color: #000; margin-bottom: 6px;">用户负面词（UC）</div>
+                        <textarea id="user-nai-uc-tags-input" placeholder="例如：short hair, oversized eyes" style="touch-action: pan-y; overscroll-behavior: contain;
+                            width: 100%; min-height: 70px; padding: 10px; border: none; border-radius: 8px;
+                            background: var(--wechat-readable-surface, #FFFFFF); font-size: 13px; color: #333; line-height: 1.45;
+                            font-family: inherit; resize: vertical; outline: none; box-sizing: border-box;
+                        ">${escapeAttr(userInfo.naiUcTags)}</textarea>
                     </div>
                 </div>
 
@@ -9371,6 +9377,7 @@ export class WechatApp {
                 realName,
                 signature: newSignature,
                 naiPromptTags,
+                naiUcTags: document.getElementById('user-nai-uc-tags-input')?.value.trim() || '',
                 ttsProvider,
                 ttsVoices,
                 ttsVoice: currentProviderTtsVoice

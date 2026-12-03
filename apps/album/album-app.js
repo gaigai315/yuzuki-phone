@@ -318,7 +318,8 @@ export class AlbumApp {
         const entries = [];
         const pushEntry = (source, tags, extraAliases = [], preferredAlias = '') => {
             const fixedTags = String(tags || '').trim();
-            if (!fixedTags) return;
+            const ucTags = String(source?.naiUcTags || '').trim();
+            if (!fixedTags && !ucTags) return;
             const rawAliases = typeof runtime?._getContactAliasValues === 'function'
                 ? runtime._getContactAliasValues(source)
                 : [source?.remark, source?.nickname, source?.name, source?.realName, source?.alias];
@@ -341,7 +342,7 @@ export class AlbumApp {
                     .filter(Boolean);
                 const displayAlias = aliases.find(alias => preferredKeys.includes(alias.replace(/\s+/g, '').toLowerCase()))
                     || aliases[0];
-                entries.push({ aliases, displayAliases: preferredAlias ? [displayAlias] : aliases, tags: fixedTags });
+                entries.push({ aliases, displayAliases: preferredAlias ? [displayAlias] : aliases, tags: fixedTags, ucTags });
             }
         };
 
@@ -384,52 +385,45 @@ export class AlbumApp {
         entries.forEach((entry) => {
             entry.aliases.forEach((alias) => {
                 const key = alias.replace(/\s+/g, '').toLowerCase();
-                if (key && !tagsByAlias.has(key)) tagsByAlias.set(key, entry.tags);
+                if (key && !tagsByAlias.has(key)) tagsByAlias.set(key, entry);
             });
         });
 
         const unresolved = new Set();
         const replacements = [];
-        const replacedVariables = String(rawTags || '').replace(/\{\{\s*([^{}\n]+?)\s*\}\}/g, (_token, rawName) => {
+        const negatives = new Map();
+        let characterIndex = '';
+        const resolveName = (rawName, fallback, explicit) => {
             const name = this._normalizeStoryCharacterAlias(rawName);
-            const key = name.replace(/\s+/g, '').toLowerCase();
-            const fixedTags = tagsByAlias.get(key);
-            if (!fixedTags) {
-                unresolved.add(name || String(rawName || '').trim());
-                return _token;
+            const entry = tagsByAlias.get(name.replace(/\s+/g, '').toLowerCase());
+            if (!entry) {
+                if (explicit) unresolved.add(name || rawName.trim());
+                return fallback;
             }
-            replacements.push({ name, tags: fixedTags });
-            return fixedTags;
+            replacements.push({ name, tags: entry.tags });
+            if (characterIndex && entry.ucTags) {
+                if (!negatives.has(characterIndex)) negatives.set(characterIndex, new Set());
+                negatives.get(characterIndex).add(entry.ucTags.replace(/\r?\n/g, ' '));
+            }
+            return entry.tags;
+        };
+        const replacedPrompt = String(rawTags || '').split('\n').map(line => {
+            const header = line.match(/^(\s*(?:\*{1,2}\s*)?(scene\s*prompt|characters?\s*(\d+)|centers?\s*\d+|uctags\s*\d+)\s*[:：]\s*(?:\*{1,2}\s*)?)(.*)$/i);
+            if (header) characterIndex = header[3] || '';
+            const content = header ? header[4] : line;
+            const expanded = content.split(/([,，])/).map(part => {
+                if (part.includes('{{')) {
+                    return part.replace(/\{\{\s*([^{}\n]+?)\s*\}\}/g, (token, name) => resolveName(name, token, true));
+                }
+                if (!characterIndex || !part.trim()) return part;
+                return part.replace(/\S(?:[\s\S]*\S)?/, name => resolveName(name, name, false));
+            }).join('');
+            return (header?.[1] || '') + expanded;
         });
-        let inCharacterBlock = false;
-        const replacedPrompt = replacedVariables.split('\n').map((line) => {
-            const sectionMatch = line.match(/^(\s*)([a-zA-Z][\w-]*\d*)\s*:\s*(.*)$/);
-            let content = line;
-            let prefix = '';
-            if (sectionMatch) {
-                const sectionName = sectionMatch[2].toLowerCase();
-                inCharacterBlock = /^character\d+$/.test(sectionName);
-                if (!inCharacterBlock) return line;
-                prefix = `${sectionMatch[1]}${sectionMatch[2]}:`;
-                content = sectionMatch[3];
-            }
-            if (!inCharacterBlock || !content.trim()) return line;
-
-            const resolvedContent = content.split(',').map((part) => {
-                const rawName = part.trim();
-                const name = this._normalizeStoryCharacterAlias(rawName);
-                const key = name.replace(/\s+/g, '').toLowerCase();
-                const fixedTags = tagsByAlias.get(key);
-                if (!fixedTags) return part;
-                replacements.push({ name, tags: fixedTags });
-                const leadingSpace = part.match(/^\s*/)?.[0] || '';
-                const trailingSpace = part.match(/\s*$/)?.[0] || '';
-                return `${leadingSpace}${fixedTags}${trailingSpace}`;
-            }).join(',');
-            return prefix ? `${prefix}${resolvedContent ? ` ${resolvedContent.trimStart()}` : ''}` : resolvedContent;
-        }).join('\n');
+        for (const [index, tags] of negatives) {
+            replacedPrompt.push('uctags' + index + ': ' + [...tags].join(', '));
+        }
         const prompt = replacedPrompt
-            .split('\n')
             .map(line => line
                 .replace(/,[ \t]*(?=,)/g, '')
                 .replace(/^[ \t]*,[ \t]*/, '')

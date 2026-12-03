@@ -2535,6 +2535,7 @@ export class ImageGenerationManager {
         const sections = {
             scenePrompt: [],
             characters: new Map(),
+            negatives: new Map(),
             centers: new Map()
         };
         let activeSection = null;
@@ -2547,7 +2548,7 @@ export class ImageGenerationManager {
                 sections.scenePrompt.push(text);
                 return;
             }
-            const target = section.type === 'character' ? sections.characters : sections.centers;
+            const target = sections[section.type];
             if (!target.has(section.index)) target.set(section.index, []);
             target.get(section.index).push(text);
         };
@@ -2556,7 +2557,7 @@ export class ImageGenerationManager {
             const line = String(rawLine || '').trim();
             if (!line || /^```/.test(line)) return;
             const headerMatch = line.match(
-                /^(?:\*{1,2}\s*)?(scene\s*prompt|characters?\s*(\d+)|centers?\s*(\d+))\s*[:：]\s*(?:\*{1,2}\s*)?(.*?)(?:\s*\*{1,2})?$/i
+                /^(?:\*{1,2}\s*)?(scene\s*prompt|characters?\s*(\d+)|centers?\s*(\d+)|uctags\s*(\d+))\s*[:：]\s*(?:\*{1,2}\s*)?(.*?)(?:\s*\*{1,2})?$/i
             );
             if (headerMatch) {
                 const label = String(headerMatch[1] || '').replace(/\s+/g, '').toLowerCase();
@@ -2565,13 +2566,13 @@ export class ImageGenerationManager {
                     activeSection = { type: 'scenePrompt' };
                 } else {
                     const isCharacter = label.startsWith('character');
-                    const index = Number(headerMatch[2] || headerMatch[3]);
+                    const index = Number(headerMatch[2] || headerMatch[3] || headerMatch[4]);
                     activeSection = {
-                        type: isCharacter ? 'character' : 'center',
+                        type: isCharacter ? 'characters' : (label.startsWith('uctags') ? 'negatives' : 'centers'),
                         index
                     };
                 }
-                append(activeSection, headerMatch[4]);
+                append(activeSection, headerMatch[5]);
                 return;
             }
             if (activeSection) append(activeSection, line);
@@ -2580,7 +2581,7 @@ export class ImageGenerationManager {
         if (!foundScenePrompt) return null;
 
         const maxCharacters = this._isNovelAIV5Model(model) ? 22 : 6;
-        const characterIndexes = [...sections.characters.keys()]
+        const characterIndexes = [...new Set([...sections.characters.keys(), ...sections.negatives.keys()])]
             .filter(index => Number.isInteger(index) && index > 0)
             .sort((left, right) => left - right)
             .slice(0, maxCharacters);
@@ -2597,10 +2598,10 @@ export class ImageGenerationManager {
             }, model);
             return {
                 charCaption,
-                negativeCaption: '',
+                negativeCaption: (sections.negatives.get(index) || []).join(', '),
                 center
             };
-        }).filter(item => item.charCaption);
+        }).filter(item => item.charCaption || item.negativeCaption);
 
         const useCoords = characters.length > 0 && characters.every(item => item.center);
         if (!useCoords) {

@@ -811,6 +811,19 @@ export class ContactsView {
                                     font-family: inherit;
                                 ">${this._escapeHtml(naiPromptTags)}</textarea>
                                 <div style="font-size: 10px; color: #999; line-height: 1.35; margin-top: 4px;">生成 [个人图片] 时会拼在 AI 图片描述前面，用于固定角色外观；没有参考图也会生效。</div>
+                                <div style="font-size: 11px; color: #666; margin-bottom: 3px;">角色负面词（UC）</div>
+                                <textarea id="edit-contact-nai-uc-tags" placeholder="例如：short hair, oversized eyes" style="touch-action: pan-y; overscroll-behavior: contain;
+                                    width: 100%;
+                                    min-height: 54px;
+                                    padding: 8px 10px;
+                                    ${fieldStyle}
+                                    border-radius: 6px;
+                                    font-size: 12px;
+                                    line-height: 1.35;
+                                    resize: vertical;
+                                    box-sizing: border-box;
+                                    font-family: inherit;
+                                ">${this._escapeHtml(contact.naiUcTags || '')}</textarea>
                             </label>
                         </div>
 
@@ -968,7 +981,8 @@ export class ContactsView {
                 naiReferenceEnabled: !!selectedReferenceImage && !!query('#edit-contact-reference-enabled')?.checked,
                 naiReferenceStrength: strengthValue,
                 naiReferenceInformationExtracted: 1,
-                naiPromptTags: tagsValue
+                naiPromptTags: tagsValue,
+                naiUcTags: query('#edit-contact-nai-uc-tags')?.value.trim() || ''
             };
         };
         const saveReferenceSettings = async (options = {}) => {
@@ -1206,6 +1220,10 @@ export class ContactsView {
             queueReferenceAutosave();
         });
 
+        query('#edit-contact-nai-uc-tags')?.addEventListener('input', queueReferenceAutosave);
+        query('#edit-contact-nai-uc-tags')?.addEventListener('change', () => {
+            flushReferenceAutosave().catch(e => console.warn('角色负面词保存失败:', e));
+        });
         query('#edit-contact-nai-prompt-tags')?.addEventListener('input', () => {
             queueReferenceAutosave();
         });
@@ -1269,6 +1287,7 @@ export class ContactsView {
                 naiReferenceStrength: referenceStrengthValue,
                 naiReferenceInformationExtracted: 1,
                 naiPromptTags: naiPromptTagsValue,
+                naiUcTags: query('#edit-contact-nai-uc-tags')?.value.trim() || '',
                 wechatSupplementalSetting: wechatSupplementalSettingValue
             });
             if (!updated) {
