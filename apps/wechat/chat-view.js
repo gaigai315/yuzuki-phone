@@ -17731,6 +17731,21 @@ ${callTranscript}`;
                 <div style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px); padding: 8px; flex-shrink: 0;">
                     <!-- 文字输入行 -->
                     <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" id="voice-hangup-btn" style="
+                            width: 32px;
+                            height: 32px;
+                            background: transparent;
+                            border: none;
+                            color: #ff3b30;
+                            font-size: 18px;
+                            cursor: pointer;
+                            flex-shrink: 0;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                        ">
+                            <i class="fa-solid fa-phone-slash"></i>
+                        </button>
                         <input type="text" id="voice-chat-input" placeholder="发送消息..." style="
                             flex: 1;
                             min-width: 0;
@@ -17760,21 +17775,6 @@ ${callTranscript}`;
                             flex-shrink: 0;
                         ">
                             <i class="fa-solid fa-paper-plane"></i>
-                        </button>
-                        <button type="button" id="voice-hangup-btn" style="
-                            width: 32px;
-                            height: 32px;
-                            background: transparent;
-                            border: none;
-                            color: #ff3b30;
-                            font-size: 18px;
-                            cursor: pointer;
-                            flex-shrink: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                        ">
-                            <i class="fa-solid fa-phone-slash"></i>
                         </button>
                     </div>
                 </div>
