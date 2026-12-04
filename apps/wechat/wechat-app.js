@@ -271,6 +271,8 @@ export class WechatApp {
             #phone-panel-content .phone-screen .wechat-app :is(
                 .call-msg-bubble,
                 .wechat-call-spoken-bubble,
+                .wechat-call-typing-bubble,
+                .wechat-call-action-menu,
                 .wechat-call-translation-target
             ) {
                 background: var(--wechat-readable-surface) !important;
@@ -278,6 +280,18 @@ export class WechatApp {
                 color: var(--wechat-text-color, #000000) !important;
                 -webkit-text-fill-color: var(--wechat-text-color, #000000) !important;
                 box-sizing: border-box;
+            }
+            #phone-panel-content .phone-screen .wechat-app .wechat-call-action-menu > button {
+                background: transparent !important;
+                color: inherit !important;
+                -webkit-text-fill-color: currentColor !important;
+                border: none;
+                padding: 6px 12px;
+                font-size: 12px;
+                cursor: pointer;
+            }
+            #phone-panel-content .phone-screen .wechat-app .wechat-call-action-menu > button + button {
+                border-left: 1px solid var(--wechat-readable-border);
             }
             #phone-panel-content .wechat-app .wechat-voice-transcript {
                 background: var(--wechat-readable-surface) !important;

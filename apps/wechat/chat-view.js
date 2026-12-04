@@ -16509,7 +16509,7 @@ renderChatRoom(chat) {
                 document.getElementById('video-typing-indicator')?.remove();
                 const typingHtml = `
                     <div id="video-typing-indicator" style="display: flex; justify-content: flex-start;">
-                        <div style="padding: 8px 12px; background: rgba(255,255,255,0.5); color: rgba(0,0,0,0.5); border-radius: 12px; font-size: 12px;">对方正在说话...</div>
+                        <div class="wechat-call-typing-bubble" style="padding: 8px 12px; border-radius: 12px; font-size: 12px;">对方正在说话...</div>
                     </div>
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
@@ -16613,7 +16613,7 @@ renderChatRoom(chat) {
                 document.getElementById('video-typing-indicator')?.remove();
                 const typingHtml = `
                     <div id="video-typing-indicator" style="display: flex; justify-content: flex-start;">
-                        <div style="padding: 8px 12px; background: rgba(255,255,255,0.5); color: rgba(0,0,0,0.5); border-radius: 12px; font-size: 12px;">对方正在说话...</div>
+                        <div class="wechat-call-typing-bubble" style="padding: 8px 12px; border-radius: 12px; font-size: 12px;">对方正在说话...</div>
                     </div>
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
@@ -17952,7 +17952,7 @@ ${callTranscript}`;
                 document.getElementById('voice-typing-indicator')?.remove();
                 const typingHtml = `
                     <div id="voice-typing-indicator" style="display: flex; justify-content: flex-start;">
-                        <div style="padding: 6px 10px; background: rgba(255,255,255,0.6); color: rgba(0,0,0,0.5); border-radius: 10px; font-size: 11px;">对方正在说话...</div>
+                        <div class="wechat-call-typing-bubble" style="padding: 6px 10px; border-radius: 10px; font-size: 11px;">对方正在说话...</div>
                     </div>
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
@@ -18055,7 +18055,7 @@ ${callTranscript}`;
                 document.getElementById('voice-typing-indicator')?.remove();
                 const typingHtml = `
                     <div id="voice-typing-indicator" style="display: flex; justify-content: flex-start;">
-                        <div style="padding: 6px 10px; background: rgba(255,255,255,0.6); color: rgba(0,0,0,0.5); border-radius: 10px; font-size: 11px;">对方正在说话...</div>
+                        <div class="wechat-call-typing-bubble" style="padding: 6px 10px; border-radius: 10px; font-size: 11px;">对方正在说话...</div>
                     </div>
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
@@ -20183,19 +20183,19 @@ ${callTranscript}`;
 
         const showMenu = (bubbleEl, index) => {
             // 先移除已有的菜单
-            document.querySelectorAll('.call-action-menu').forEach(m => m.remove());
+            document.querySelectorAll('.wechat-call-action-menu').forEach(m => m.remove());
 
             const isRight = bubbleEl.parentElement.style.justifyContent === 'flex-end';
 
             const menuEl = document.createElement('div');
-            menuEl.className = 'call-action-menu';
+            menuEl.className = 'wechat-call-action-menu';
             menuEl.style.cssText = `
                 position: absolute;
                 top: -36px;
                 ${isRight ? 'right: 0;' : 'left: 0;'}
                 z-index: 1000;
                 display: flex;
-                background: rgba(255,255,255,0.95);
+
                 backdrop-filter: blur(8px);
                 -webkit-backdrop-filter: blur(8px);
                 border-radius: 6px;
@@ -20204,9 +20204,9 @@ ${callTranscript}`;
                 white-space: nowrap;
             `;
             menuEl.innerHTML = `
-                <button class="call-action-btn" data-action="edit" style="background:transparent;color:#333;border:none;border-right:1px solid #eee;padding:6px 12px;font-size:12px;cursor:pointer;">编辑</button>
-                ${bubbleEl.matches('.wechat-call-ai-bubble') ? '<button class="call-action-btn" data-action="regenerate" style="background:transparent;color:#333;border:none;border-right:1px solid #eee;padding:6px 12px;font-size:12px;cursor:pointer;">重新生成本轮语音</button>' : ''}
-                <button class="call-action-btn" data-action="delete" style="background:transparent;color:#ff3b30;border:none;padding:6px 12px;font-size:12px;cursor:pointer;">删除</button>
+                <button class="call-action-btn" data-action="edit">编辑</button>
+                ${bubbleEl.matches('.wechat-call-ai-bubble') ? '<button class="call-action-btn" data-action="regenerate">重新生成本轮语音</button>' : ''}
+                <button class="call-action-btn" data-action="delete">删除</button>
             `;
 
             bubbleEl.appendChild(menuEl);
@@ -20318,7 +20318,7 @@ ${callTranscript}`;
         };
 
         const handleStart = (e) => {
-            if (e.target.closest?.('.call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (e.target.closest?.('.wechat-call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
             const bubble = e.target.closest('.call-msg-bubble');
             if (!bubble || bubble.dataset.isEditing === "true") return;
             touchStartTarget = bubble;
