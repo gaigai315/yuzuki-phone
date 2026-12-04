@@ -1002,13 +1002,21 @@ export class TtsManager {
         }
 
         if (provider === 'elevenlabs') {
-            const response = await this._elevenLabsRequest(`/v1/text-to-speech/${encodeURIComponent(voice)}`, apiKey, {
+            const timed = typeof options.onAlignment === 'function';
+            const response = await this._elevenLabsRequest(`/v1/text-to-speech/${encodeURIComponent(voice)}${timed ? '/with-timestamps' : ''}`, apiKey, {
                 method: 'POST',
                 signal,
-                headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+                headers: { 'Content-Type': 'application/json', Accept: timed ? 'application/json' : 'audio/mpeg' },
                 body: JSON.stringify({ text: inputText, model_id: model })
             });
-            const blob = await response.blob();
+            let blob;
+            if (timed) {
+                const result = await response.json();
+                blob = new Blob([this._base64ToBytes(result.audio_base64)], { type: 'audio/mpeg' });
+                options.onAlignment(result.alignment);
+            } else {
+                blob = await response.blob();
+            }
             if (!blob.size || !this._detectAudioMime(new Uint8Array(await blob.slice(0, 12).arrayBuffer()))) {
                 throw new Error('ElevenLabs 未返回有效音频');
             }
