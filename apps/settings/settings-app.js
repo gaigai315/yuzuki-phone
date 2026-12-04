@@ -993,6 +993,7 @@ export class SettingsApp {
             minimax_cn: { url: 'https://api.minimaxi.com/v1/t2a_v2', model: 'speech-02-hd', voice: 'female-shaonv' },
             minimax_intl: { url: 'https://api.minimax.io/v1/t2a_v2', model: 'speech-2.8-hd', voice: 'Chinese (Mandarin)_Warm_Girl' },
             openai: { url: 'https://api.openai.com/v1/audio/speech', model: 'tts-1', voice: 'alloy' },
+            elevenlabs: { url: 'https://api.elevenlabs.io/v1/text-to-speech', model: 'eleven_v4', voice: '' },
             fish: { url: 'https://api.fish.audio/compat/v1/audio/speech', model: 's2.1-pro-free', voice: '' },
             indextts: { url: 'http://127.0.0.1:7880/v1/audio/speech', model: 'index-tts2', voice: 'default.wav' },
             nimo: { url: 'https://api.xiaomimimo.com/v1', model: 'mimo-v2.5-tts', voice: 'mimo_default' },
@@ -1012,6 +1013,7 @@ export class SettingsApp {
             openai: [
                 { value: 'https://api.openai.com/v1/audio/speech', label: 'OpenAI 官方' }
             ],
+            elevenlabs: [{ value: 'https://api.elevenlabs.io/v1/text-to-speech', label: 'ElevenLabs 官方' }],
             fish: [
                 { value: 'https://api.fish.audio/compat/v1/audio/speech', label: 'Fish 官方' },
                 { value: '__fish_public__', label: '公益站 / 中转' }
@@ -1091,16 +1093,17 @@ export class SettingsApp {
 
     _getCurrentMainTtsProvider() {
         const scoped = String(this.storage.get('phone-tts-main-provider') || '').trim();
-        if (['minimax_cn', 'minimax_intl', 'openai', 'fish', 'indextts', 'nimo'].includes(scoped)) return scoped;
+        if (['minimax_cn', 'minimax_intl', 'openai', 'elevenlabs', 'fish', 'indextts', 'nimo'].includes(scoped)) return scoped;
 
         const current = this._getCurrentTtsProvider();
-        if (['minimax_cn', 'minimax_intl', 'openai', 'fish', 'indextts', 'nimo'].includes(current)) return current;
+        if (['minimax_cn', 'minimax_intl', 'openai', 'elevenlabs', 'fish', 'indextts', 'nimo'].includes(current)) return current;
 
         const legacyUrl = String(this.storage.get('phone-tts-url') || '').trim().toLowerCase();
         if (legacyUrl.includes('minimaxi.com')) return 'minimax_cn';
         if (legacyUrl.includes('minimax.chat') || legacyUrl.includes('minimax.io')) return 'minimax_intl';
         if (legacyUrl.includes('127.0.0.1:7880') || legacyUrl.includes('localhost:7880') || legacyUrl.includes('index-tts') || /\/api\/clone(?:[?#]|$)/.test(legacyUrl)) return 'indextts';
         if (legacyUrl.includes('xiaomimimo.com') || /\/(?:v1\/)?chat\/completions\b/.test(legacyUrl)) return 'nimo';
+        if (legacyUrl.includes('api.elevenlabs.io')) return 'elevenlabs';
         if (legacyUrl.includes('api.fish.audio') || /fish\.audio\/v1\/tts\b/.test(legacyUrl)) return 'fish';
         if (legacyUrl.includes('api.openai.com') || /\/audio\/speech\b/.test(legacyUrl)) return 'openai';
         return 'minimax_cn';
@@ -1193,6 +1196,7 @@ export class SettingsApp {
             { id: 'minimax_cn', label: 'MiniMax 国内' },
             { id: 'minimax_intl', label: 'MiniMax 国际' },
             { id: 'openai', label: 'OpenAI' },
+            { id: 'elevenlabs', label: 'ElevenLabs' },
             { id: 'fish', label: 'Fish Audio' },
             { id: 'indextts', label: 'IndexTTS 本地' },
             { id: 'nimo', label: 'MiMo-V2.5-TTS' },
@@ -3347,7 +3351,7 @@ export class SettingsApp {
                                         <div class="phone-secret-field" style="width: 140px; height: 30px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa;">
                                             <input type="text" class="phone-secret-input phone-secret-masked" id="phone-tts-key"
                                                    value="${currentTtsKey}"
-                                                   placeholder="${currentTtsProvider === 'indextts' ? 'IndexTTS 本地无需填写' : 'MiniMax/OpenAI/Fish/MiMo API Key'}"
+                                                   placeholder="${currentTtsProvider === 'indextts' ? 'IndexTTS 本地无需填写' : '填写当前服务商的 API Key'}"
                                                    style="width: 100%; min-width: 0; height: 100%; padding: 0 34px 0 8px; border: none; outline: none; font-size: 12px; background: transparent; box-sizing: border-box;">
                                             <button type="button" class="phone-password-toggle" data-toggle-password-target="phone-tts-key" aria-label="显示 TTS API Key" title="显示 TTS API Key">
                                                 <i class="fa-regular fa-eye"></i>
@@ -10486,6 +10490,7 @@ export class SettingsApp {
             if (url.includes('127.0.0.1:7880') || url.includes('localhost:7880') || url.includes('index-tts') || /\/api\/clone(?:[?#]|$)/.test(url)) return 'indextts';
             if (url.includes('xiaomimimo.com') || /\/(?:v1\/)?chat\/completions\b/.test(url)) return 'nimo';
             if (url.includes('openspeech.bytedance.com')) return 'volcengine';
+            if (url.includes('api.elevenlabs.io')) return 'elevenlabs';
             if (url.includes('api.fish.audio') || /fish\.audio\/v1\/tts\b/.test(url)) return 'fish';
             if (url.includes('api.openai.com') || /\/audio\/speech\b/.test(url)) return 'openai';
             return String(fallback || '').trim() || 'minimax_cn';
@@ -10510,7 +10515,9 @@ export class SettingsApp {
             setProviderFieldVisible(ttsMainProviderOptions, provider !== 'volcengine');
             setProviderFieldVisible(ttsNimoRelaySetting, provider === 'nimo');
             setProviderFieldVisible(ttsNimoCloneSetting, provider === 'nimo');
-            setProviderFieldVisible(ttsFetchModelsBtn, provider === 'nimo' || provider === 'indextts');
+            setProviderFieldVisible(ttsFetchModelsBtn, ['nimo', 'indextts', 'elevenlabs'].includes(provider));
+            if (ttsFetchModelsBtn) ttsFetchModelsBtn.textContent = provider === 'elevenlabs' ? '拉取模型和音色' : '拉取模型';
+            if (ttsUrl) ttsUrl.readOnly = provider === 'elevenlabs';
             const fishMode = this._getFishEndpointMode();
             if (ttsUrlPreset) {
                 const urlPresets = this._getTtsUrlPresetOptions(provider);
@@ -10533,7 +10540,7 @@ export class SettingsApp {
                 : (provider === 'fish' ? (fishMode === 'public' ? '公益站 API Key' : 'Fish 官方 API Key') : 'API Key');
             if (ttsKey) ttsKey.placeholder = provider === 'indextts'
                 ? 'IndexTTS 本地无需填写'
-                : (provider === 'fish' ? (fishMode === 'public' ? '填写公益站 Key' : '填写 Fish 官方 Key') : 'MiniMax/OpenAI/MiMo API Key');
+                : (provider === 'fish' ? (fishMode === 'public' ? '填写公益站 Key' : '填写 Fish 官方 Key') : '填写当前服务商的 API Key');
             if (ttsVoiceLabel) ttsVoiceLabel.textContent = provider === 'indextts'
                 ? '参考音频 / 音色 ID'
                 : (provider === 'fish' ? (fishMode === 'public' ? '公益站音色地址 / ID' : 'Fish 音色 ID (reference_id)') : '音色 ID (Voice)');
@@ -10549,7 +10556,7 @@ export class SettingsApp {
                     : '雨落版填写 resources/prompt_audio 内的文件名或参考音频绝对路径；旧兼容版填写 Voice。';
             }
             if (ttsModelsResult) {
-                const showsModelHelp = provider === 'nimo' || provider === 'indextts' || provider === 'fish';
+                const showsModelHelp = provider === 'elevenlabs' || provider === 'nimo' || provider === 'indextts' || provider === 'fish';
                 setProviderFieldVisible(ttsModelsResult, showsModelHelp);
                 ttsModelsResult.textContent = provider === 'indextts'
                     ? '旧兼容版可拉取 /v1/models；雨落版使用 /api/clone，无需 API Key。'
@@ -10586,7 +10593,7 @@ export class SettingsApp {
             const provider = getCurrentMainProviderFromForm();
             const safeValue = String(value || '').trim();
             await this.storage.set(this._getTtsProviderConfigKey(provider, field), safeValue);
-            if (['minimax_cn', 'minimax_intl', 'openai', 'fish', 'indextts', 'nimo'].includes(provider)) {
+            if (['minimax_cn', 'minimax_intl', 'openai', 'elevenlabs', 'fish', 'indextts', 'nimo'].includes(provider)) {
                 await this.storage.set('phone-tts-main-provider', provider);
                 await this.storage.set('phone-tts-provider', provider);
             }
@@ -10792,7 +10799,32 @@ export class SettingsApp {
             }
             refreshTtsPresetOptions();
         };
+        let catalogRequest = 0;
+        const loadElevenLabsCatalog = async () => {
+            const request = ++catalogRequest;
+            const key = ttsKey?.value.trim();
+            ttsModelPresetOptions.elevenlabs = [];
+            ttsVoicePresetOptions.elevenlabs = [];
+            refreshTtsPresetOptions();
+            if (!key) {
+                setTtsModelsResult('填入 API Key 后自动拉取模型和音色。');
+                return;
+            }
+            const isCurrent = () => request === catalogRequest && getCurrentMainProviderFromForm() === 'elevenlabs' && ttsKey.value.trim() === key;
+            setTtsModelsResult('正在拉取 ElevenLabs 模型和音色…');
+            try {
+                const catalog = await withTimeoutSignal(30000, signal => window.VirtualPhone.ttsManager.fetchElevenLabsCatalog(key, signal));
+                if (!isCurrent()) return;
+                ttsModelPresetOptions.elevenlabs = catalog.models;
+                ttsVoicePresetOptions.elevenlabs = catalog.voices;
+                refreshTtsPresetOptions();
+                setTtsModelsResult(`已拉取 ${catalog.models.length} 个模型、${catalog.voices.length} 个音色，可从下拉框选择。`);
+            } catch (error) {
+                if (isCurrent()) setTtsModelsResult(error.message, true);
+            }
+        };
         refreshTtsPresetOptions();
+        if (getCurrentMainProviderFromForm() === 'elevenlabs') void loadElevenLabsCatalog();
 
         if (ttsProvider) ttsProvider.addEventListener('change', async (e) => {
             const val = e.target.value;
@@ -10812,11 +10844,12 @@ export class SettingsApp {
             if (ttsUrl) { ttsUrl.value = nextUrl; await this.storage.set('phone-tts-url', nextUrl); }
             if (ttsKey) { ttsKey.value = nextKey; await this.storage.set('phone-tts-key', nextKey); }
             if (ttsModel) { ttsModel.value = nextModel; await this.storage.set('phone-tts-model', nextModel); }
-            if (ttsVoice) { ttsVoice.value = nextVoice; }
-            if (['minimax_cn', 'minimax_intl', 'openai', 'fish', 'indextts', 'nimo'].includes(val)) {
+            if (ttsVoice) { ttsVoice.value = nextVoice; await this.storage.set('phone-tts-voice', nextVoice); }
+            if (['minimax_cn', 'minimax_intl', 'openai', 'elevenlabs', 'fish', 'indextts', 'nimo'].includes(val)) {
                 await this.storage.set('phone-tts-main-provider', val);
             }
             refreshTtsPresetOptions();
+            if (val === 'elevenlabs') void loadElevenLabsCatalog();
             if (val === 'volcengine') {
                 if (ttsVolcKey) ttsVolcKey.value = nextKey;
                 if (ttsVolcVoice) ttsVolcVoice.value = nextVoice;
@@ -10885,6 +10918,7 @@ export class SettingsApp {
         });
         if (ttsFetchModelsBtn) ttsFetchModelsBtn.addEventListener('click', async () => {
             const provider = getCurrentMainProviderFromForm();
+            if (provider === 'elevenlabs') return loadElevenLabsCatalog();
             if (provider !== 'nimo' && provider !== 'indextts') {
                 setTtsModelsResult('当前仅支持拉取 MiMo / IndexTTS 本地模型与音色。', true);
                 return;
@@ -10993,6 +11027,7 @@ export class SettingsApp {
                 await this.storage.set(this._getTtsProviderConfigKey('fish', `${mode}-key`), value);
             }
             await setMainTtsProviderField('key', value, 'phone-tts-key');
+            if (getCurrentMainProviderFromForm() === 'elevenlabs') void loadElevenLabsCatalog();
         });
         if (ttsNimoRelayUrl) ttsNimoRelayUrl.addEventListener('change', async (e) => { await setNimoTtsField('relay-url', e.target.value); });
         if (ttsVolcKey) ttsVolcKey.addEventListener('change', async (e) => { await setVolcTtsField('key', e.target.value, 'phone-tts-key'); });

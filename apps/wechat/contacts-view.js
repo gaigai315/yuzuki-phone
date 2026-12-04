@@ -145,6 +145,7 @@ export class ContactsView {
             { id: 'minimax_cn', label: 'MiniMax 国内', placeholder: '例如 female-shaonv' },
             { id: 'minimax_intl', label: 'MiniMax 国际', placeholder: '例如 female-shaonv' },
             { id: 'openai', label: 'OpenAI', placeholder: '例如 alloy' },
+            { id: 'elevenlabs', label: 'ElevenLabs', placeholder: '填写 ElevenLabs Voice ID' },
             { id: 'fish', label: 'Fish Audio', placeholder: '填写 Fish reference_id' },
             { id: 'indextts', label: 'IndexTTS 本地', placeholder: '例如 default.wav / 角色.wav' },
             { id: 'nimo', label: 'MiMo-V2.5-TTS', placeholder: '例如 mimo_default / nimo_clone_* / 声音描述' },
@@ -613,19 +614,7 @@ export class ContactsView {
             ? `background-image:url('${this._escapeAttr(`${referenceImage}${referenceImage.includes('?') ? '&' : '?'}t=${Date.now()}`)}'); background-size:cover; background-position:center;`
             : '';
         const shellBg = this.app._getMainShellBackgroundConfig?.() || {};
-        const hasShellBg = !!shellBg.contentBgStyle;
-        const glassPanelStyle = hasShellBg
-            ? 'background: rgba(255,255,255,0.34); border: 1px solid rgba(255,255,255,0.36); backdrop-filter: blur(12px) saturate(135%); -webkit-backdrop-filter: blur(12px) saturate(135%);'
-            : 'background: #fff;';
-        const fieldStyle = hasShellBg
-            ? 'background: rgba(255,255,255,0.84); border: 1px solid rgba(255,255,255,0.56); color: #111;'
-            : 'background: #fff; border: 1px solid #e5e5e5; color: #111;';
-        const softFieldStyle = hasShellBg
-            ? 'background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.48); color: #111;'
-            : 'background: #fafafa; border: 1px solid #e5e5e5; color: #111;';
-        const buttonStyle = hasShellBg
-            ? 'background: rgba(255,255,255,0.76); border: 1px solid rgba(255,255,255,0.52); color: #111;'
-            : 'background: #f0f0f0; border: none; color: #333;';
+        const fieldStyle = 'background: var(--wechat-readable-surface, #fff); border: 1px solid var(--wechat-readable-border, #ddd); color: var(--wechat-text-color, #111);';
 
         const html = `
             <div class="${shellBg.appClass || 'wechat-app'}" style="${shellBg.appStyle || ''}">
@@ -639,8 +628,8 @@ export class ContactsView {
                     <div class="wechat-header-right"></div>
                 </div>
 
-                <div class="wechat-content" style="${shellBg.contentBgStyle || 'background: #ededed;'} padding: 12px;">
-                    <div style="${glassPanelStyle} border-radius: 10px; padding: 15px; margin-bottom: 10px;">
+                <div class="wechat-content wechat-profile-edit-content wechat-contact-edit-content" style="${shellBg.contentBgStyle || 'background: var(--wechat-readable-surface, #ededed);'}">
+                    <div class="wechat-contact-edit-card">
                         <div style="text-align: center; margin-bottom: 12px;">
                             <div id="edit-contact-avatar-preview" style="
                                 width: 56px;
@@ -660,7 +649,7 @@ export class ContactsView {
                             <input type="file" id="edit-contact-avatar-upload" accept="image/png, image/jpeg, image/gif, image/webp, image/*" style="display: none;">
                             <button id="upload-edit-contact-avatar" style="
                                 padding: 5px 10px;
-                                ${buttonStyle}
+                                ${fieldStyle}
                                 border-radius: 4px;
                                 font-size: 11px;
                                 cursor: pointer;
@@ -714,7 +703,7 @@ export class ContactsView {
                                 width: 100%;
                                 height: 30px;
                                 padding: 0 8px;
-                                ${softFieldStyle}
+                                ${fieldStyle}
                                 border-radius: 6px;
                                 font-size: 12px;
                                 box-sizing: border-box;
@@ -730,7 +719,7 @@ export class ContactsView {
                                 width: 100%;
                                 height: 30px;
                                 padding: 0 8px;
-                                ${softFieldStyle}
+                                ${fieldStyle}
                                 border-radius: 6px;
                                 font-size: 12px;
                                 box-sizing: border-box;
@@ -770,7 +759,7 @@ export class ContactsView {
                                     width: 64px;
                                     height: 64px;
                                     border-radius: 8px;
-                                    ${softFieldStyle}
+                                    ${fieldStyle}
                                     color: #999;
                                     display: flex;
                                     align-items: center;
@@ -783,7 +772,7 @@ export class ContactsView {
                                 <div style="flex: 1; min-width: 0;">
                                     <input type="file" id="edit-contact-reference-upload" accept="image/png, image/jpeg, image/gif, image/webp, image/*" style="display: none;">
                                     <div style="display: flex; gap: 6px; margin-top: 8px;">
-                                        <button id="upload-edit-contact-reference" type="button" style="padding: 5px 9px; ${buttonStyle} border-radius: 5px; font-size: 11px; cursor: pointer;">${referenceImage ? '替换形象' : '上传形象'}</button>
+                                        <button id="upload-edit-contact-reference" type="button" style="padding: 5px 9px; ${fieldStyle} border-radius: 5px; font-size: 11px; cursor: pointer;">${referenceImage ? '替换形象' : '上传形象'}</button>
                                         <button id="delete-edit-contact-reference" type="button" ${referenceImage ? '' : 'disabled'} style="padding: 5px 9px; border: none; border-radius: 5px; background: #fff1f0; color: #d93025; font-size: 11px; cursor: pointer; opacity:${referenceImage ? '1' : '0.45'};">删除</button>
                                     </div>
                                 </div>
@@ -840,7 +829,7 @@ export class ContactsView {
                             <div class="phone-prompt-fold-content" id="edit-contact-tts-fold-content" aria-hidden="true">
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
                                     <div style="font-size: 11px; color: #666;">历史音色快速填入</div>
-                                    <select id="edit-contact-tts-select" style="${softFieldStyle} border-radius:4px; font-size:11px; padding:2px 4px; outline:none; max-width: 128px;">
+                                    <select id="edit-contact-tts-select" style="${fieldStyle} border-radius:4px; font-size:11px; padding:2px 4px; outline:none; max-width: 128px;">
                                         <option value="">-- 历史音色 --</option>
                                         ${ttsHistoryOptions}
                                     </select>
@@ -851,7 +840,7 @@ export class ContactsView {
                                         width: 100%;
                                         height: 30px;
                                         padding: 0 8px;
-                                        ${softFieldStyle}
+                                        ${fieldStyle}
                                         border-radius: 6px;
                                         font-size: 12px;
                                         box-sizing: border-box;
@@ -868,7 +857,7 @@ export class ContactsView {
                                         width: 100%;
                                         height: 30px;
                                         padding: 0 8px;
-                                        ${softFieldStyle}
+                                        ${fieldStyle}
                                         border-radius: 6px;
                                         font-size: 12px;
                                         box-sizing: border-box;
@@ -912,7 +901,6 @@ export class ContactsView {
                     </div>
 
                     <button id="save-edit-contact-btn" style="
-                        width: 100%;
                         padding: 10px;
                         background: #07c160;
                         color: #fff;

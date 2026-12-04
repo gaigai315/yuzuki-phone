@@ -10,6 +10,7 @@
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 // 微信数据管理
+import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { captureWechatPaymentState } from './payment-action.js';
 import { excludeWechatGroupSelfMembers } from './group-invitation.js';
 import { GlobalSocialStore } from '../../config/global-social-store.js';
@@ -3857,7 +3858,7 @@ getMessagePreview(message) {
         return '';
     }
 
-    const stripSpeechPrefix = (text) => String(text || '')
+    const stripSpeechPrefix = (text) => (message.from === 'me' ? String(text || '') : hideElevenLabsTags(text))
         .replace(/^\s*(?:\[\s*(?:语音|视频|语音通话|视频通话|通话)\s*\]|【\s*(?:语音|视频|语音通话|视频通话|通话)\s*】)\s*/i, '')
         .replace(/^\s*(?:语音|视频)(?:通话)?\s*[：:]\s*/i, '')
         .trim();

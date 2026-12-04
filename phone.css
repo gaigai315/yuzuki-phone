@@ -10298,6 +10298,28 @@ input:checked + .toggle-slider:before {
     touch-action: pan-y;
     overscroll-behavior: contain;
 }
+#phone-panel-content .phone-screen .wechat-app .wechat-contact-edit-content {
+    padding: 12px 16px 24px !important;
+    box-sizing: border-box;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-contact-edit-card,
+#phone-panel-content .phone-screen .wechat-app .wechat-contact-tts-fold {
+    background: var(--wechat-readable-surface, #fff);
+    color: var(--wechat-text-color, #111);
+    border: 1px solid var(--wechat-readable-border, #ddd);
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-contact-edit-card {
+    padding: 15px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+}
+#phone-panel-content .phone-screen .wechat-contact-edit-content #save-edit-contact-btn {
+    display: block;
+    box-sizing: border-box;
+    width: 80% !important;
+    min-width: 0 !important;
+    margin: 0 auto !important;
+}
 #phone-panel-content .phone-screen .wechat-app .wechat-user-tts-fold {
     display: block !important;
     flex: 0 0 auto !important;

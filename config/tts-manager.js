@@ -35,6 +35,7 @@ export class TtsManager {
                 model: 'tts-1',
                 voice: 'alloy'
             },
+            elevenlabs: { url: 'https://api.elevenlabs.io/v1/text-to-speech', model: 'eleven_v4', voice: '' },
             fish: {
                 url: 'https://api.fish.audio/compat/v1/audio/speech',
                 model: 's2.1-pro-free',
@@ -98,6 +99,7 @@ export class TtsManager {
         if (url.includes('127.0.0.1:7880') || url.includes('localhost:7880') || url.includes('index-tts')) return 'indextts';
         if (url.includes('xiaomimimo.com') || /\/(?:v1\/)?chat\/completions\b/.test(url)) return 'nimo';
         if (url.includes('openspeech.bytedance.com')) return 'volcengine';
+        if (url.includes('api.elevenlabs.io')) return 'elevenlabs';
         if (url.includes('api.fish.audio') || /fish\.audio\/v1\/tts\b/.test(url)) return 'fish';
         if (url.includes('api.openai.com') || /\/audio\/speech\b/.test(url)) return 'openai';
         return String(fallback || '').trim() || 'minimax_cn';
@@ -949,6 +951,42 @@ export class TtsManager {
         };
     }
 
+    async _elevenLabsRequest(path, key, options = {}) {
+        if (!key) throw new Error('请先填写 ElevenLabs API Key');
+        const response = await this._getRawFetch()(`https://api.elevenlabs.io${path}`, {
+            ...options,
+            headers: { ...options.headers, 'xi-api-key': key }
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(`ElevenLabs HTTP ${response.status}：${error.detail?.message || error.detail?.status || response.statusText}`);
+        }
+        return response;
+    }
+
+    async fetchElevenLabsCatalog(key, signal) {
+        const get = async path => (await this._elevenLabsRequest(path, key, { signal })).json();
+        const loadVoices = async () => {
+            const voices = [];
+            const seen = new Set();
+            const query = new URLSearchParams({ page_size: '100', include_total_count: 'false' });
+            while (true) {
+                const page = await get(`/v2/voices?${query}`);
+                voices.push(...page.voices.map(v => ({ value: v.voice_id, label: v.name || v.voice_id })));
+                if (!page.has_more) return voices;
+                const token = page.next_page_token;
+                if (!token || seen.has(token)) throw new Error('ElevenLabs 音色分页异常，请重新拉取');
+                seen.add(token);
+                query.set('next_page_token', token);
+            }
+        };
+        const [models, voices] = await Promise.all([get('/v1/models'), loadVoices()]);
+        return {
+            models: models.filter(m => m.can_do_text_to_speech).map(m => ({ value: m.model_id, label: m.name || m.model_id })),
+            voices
+        };
+    }
+
     async requestTTS(text, options = {}) {
         const inputText = String(text || '').trim();
         if (!inputText) throw new Error('TTS 文本为空');
@@ -961,6 +999,20 @@ export class TtsManager {
         }
         if (!voice) {
             throw new Error('缺少音色参数 voice');
+        }
+
+        if (provider === 'elevenlabs') {
+            const response = await this._elevenLabsRequest(`/v1/text-to-speech/${encodeURIComponent(voice)}`, apiKey, {
+                method: 'POST',
+                signal,
+                headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+                body: JSON.stringify({ text: inputText, model_id: model })
+            });
+            const blob = await response.blob();
+            if (!blob.size || !this._detectAudioMime(new Uint8Array(await blob.slice(0, 12).arrayBuffer()))) {
+                throw new Error('ElevenLabs 未返回有效音频');
+            }
+            return URL.createObjectURL(blob);
         }
 
         if (provider.startsWith('minimax')) {

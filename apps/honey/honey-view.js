@@ -9,6 +9,7 @@
  * 
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
+import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 export class HoneyView {
     constructor(app) {
         this.app = app;
@@ -1701,7 +1702,7 @@ export class HoneyView {
                                 </button>
                             </div>
                         </div>
-                        <div class="honey-scene-modal-desc" id="honey-ui-scene-modal">${data.description || '暂无文字描写。'}</div>
+                        <div class="honey-scene-modal-desc" id="honey-ui-scene-modal">${hideElevenLabsTags(data.description) || '暂无文字描写。'}</div>
                         ${this._buildSceneTagHistoryPanelHtml(data)}
                     </div>
                 </div>
@@ -2110,7 +2111,7 @@ export class HoneyView {
             if (labelEl) labelEl.textContent = imageButtonLabel;
         }
 
-        const sceneText = String(data.description || '暂无文字描写。').trim() || '暂无文字描写。';
+        const sceneText = hideElevenLabsTags(data.description) || '暂无文字描写。';
         const sceneModalEl = root.querySelector('#honey-ui-scene-modal');
         if (sceneModalEl) sceneModalEl.textContent = sceneText;
         const sceneInlineEl = root.querySelector('#honey-ui-scene');
@@ -5840,6 +5841,7 @@ export class HoneyView {
             minimax_cn: { url: 'https://api.minimaxi.com/v1/t2a_v2', model: 'speech-02-hd', voice: 'female-shaonv' },
             minimax_intl: { url: 'https://api.minimax.io/v1/t2a_v2', model: 'speech-2.8-hd', voice: 'Chinese (Mandarin)_Warm_Girl' },
             openai: { url: 'https://api.openai.com/v1/audio/speech', model: 'tts-1', voice: 'alloy' },
+            elevenlabs: { url: 'https://api.elevenlabs.io/v1/text-to-speech', model: 'eleven_v4', voice: '' },
             fish: { url: 'https://api.fish.audio/compat/v1/audio/speech', model: 's2.1-pro-free', voice: '' },
             indextts: { url: 'http://127.0.0.1:7880/v1/audio/speech', model: 'index-tts2', voice: 'default.wav' },
             nimo: { url: 'https://api.xiaomimimo.com/v1', model: 'mimo-v2.5-tts', voice: 'mimo_default' },

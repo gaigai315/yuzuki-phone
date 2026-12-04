@@ -1,3 +1,4 @@
+import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { parseWechatPaymentAction } from './payment-action.js';
 import { excludeWechatGroupSelfMembers, acceptWechatGroupInvitation, findWechatInvitationFriend, ONLINE_GROUP_INVITATION_PATTERN, parseWechatOnlineGroupInvitation } from './group-invitation.js?v=20261118-online-group-invitation';
 import { avatarCommandPattern, parseAvatarCommand, getEmojiGroup, resolveAvatarSource } from './avatar-change.js';
@@ -131,6 +132,7 @@ export class ChatView {
         this._aiReplyRequestStartedAt = 0;
         this._isMessageInlineEditing = false;
         this._wechatTtsCache = new Map();
+        this._pendingVoiceBubbles = new Set();
         this._wechatTtsCacheOrder = [];
         this._wechatTtsCacheLimit = 24;
         this._imagePromptGenerationLocks = new Set();
@@ -1508,6 +1510,110 @@ export class ChatView {
         this._wechatTtsCacheOrder.push(cacheKey);
     }
 
+    async _playWechatVoiceBubble(bubble, { regenerate = false } = {}) {
+        const ttsManager = window.VirtualPhone?.ttsManager;
+
+        if (!ttsManager) {
+            this.app.phoneShell.showNotification('提示', 'TTS 管理器未初始化', '⚠️');
+            return;
+        }
+
+        const textToSpeak = stripWechatTranslationContent(bubble.dataset.text);
+        if (!textToSpeak) return;
+
+        // 如果点击正在播放的音频，则停止
+        if (!regenerate && this.currentPlayingMsgId === bubble.id && !this.audioPlayer.paused) {
+            this.audioPlayer.pause();
+            this.audioPlayer.currentTime = 0;
+            bubble.classList.remove('voice-playing');
+            bubble.style.opacity = '1';
+            return;
+        }
+
+        // 动态判定发送者音色；自己的语音优先使用个人资料中的专属配置。
+        const userVoice = this._resolveWechatUserVoice();
+        let finalVoice = userVoice.voice;
+        let finalProvider = userVoice.provider;
+        let finalLanguageBoost = 'auto';
+        const msgNode = bubble.closest('.chat-message');
+        const isMe = msgNode && msgNode.classList.contains('message-right');
+
+        if (!isMe) {
+            // 如果是对方发来的，必须找对方的专属音色
+            let senderName = this.app.currentChat.name;
+            // 如果是群聊，找具体的发送者名字
+            const senderEl = msgNode.querySelector('.message-sender');
+            if (senderEl) senderName = senderEl.innerText;
+
+            const { voice, provider, languageBoost } = this._resolveWechatBoundVoiceByName(senderName, { allowGenderFallback: true });
+            if (voice) {
+                finalVoice = voice;
+                finalProvider = provider || finalProvider;
+                finalLanguageBoost = languageBoost || 'auto';
+                this._clearMissingBoundVoiceWarn(senderName, { scene: 'chat' });
+            } else {
+                // 没有绑定音色且兜底音色也未配置时才拦截
+                this._notifyMissingBoundVoiceOnce(senderName, { scene: 'chat' });
+                return; // 中止播放
+            }
+        }
+        const voice = finalVoice;
+        const provider = finalProvider;
+        const languageBoost = finalLanguageBoost;
+        const messageId = String(bubble.id || '').replace(/^voice-bubble-/, '');
+        const cacheKey = this._buildWechatTtsCacheKey({
+            messageId,
+            provider,
+            voice,
+            languageBoost,
+            text: textToSpeak
+        });
+
+        if (this._pendingVoiceBubbles.has(cacheKey)) return;
+        this._pendingVoiceBubbles.add(cacheKey);
+        try {
+            bubble.style.opacity = '0.5'; // 加载中视觉反馈
+            // 停止之前正在播放的气泡动画
+            if (this.currentPlayingMsgId) {
+                const prevBubble = document.getElementById(this.currentPlayingMsgId);
+                if (prevBubble) prevBubble.classList.remove('voice-playing');
+            }
+            let blobUrl = regenerate ? '' : this._wechatTtsCache.get(cacheKey);
+            if (blobUrl) {
+                this._touchWechatTtsCacheKey(cacheKey);
+            } else {
+                blobUrl = await ttsManager.requestTTS(textToSpeak, {
+                    provider: provider || undefined,
+                    voice: voice || undefined,
+                    languageBoost
+                });
+                this._storeWechatTtsCache(cacheKey, blobUrl);
+            }
+
+            if (!bubble.isConnected) return;
+            // 播放音频
+            this.audioPlayer.src = blobUrl;
+            this.currentPlayingMsgId = bubble.id;
+
+            this.audioPlayer.onended = () => {
+                bubble.classList.remove('voice-playing');
+                bubble.style.opacity = '1';
+            };
+
+            await this.audioPlayer.play();
+            bubble.classList.add('voice-playing');
+            bubble.style.opacity = '1';
+
+        } catch (error) {
+            console.error('TTS Error:', error);
+            bubble.classList.remove('voice-playing');
+            bubble.style.opacity = '1';
+            this.app.phoneShell.showNotification('语音播放失败', error.message, '❌');
+        } finally {
+            this._pendingVoiceBubbles.delete(cacheKey);
+        }
+    }
+
     _storeWechatTtsCache(cacheKey = '', blobUrl = '') {
         if (!cacheKey || !blobUrl) return;
         const existed = this._wechatTtsCache.get(cacheKey);
@@ -2672,7 +2778,7 @@ export class ChatView {
             let sender = '';
             let text = '';
 
-            const timedGroupMatch = /^\[[0-9A-Za-z:：]+\]\s*([^:：]{1,20})[：:]\s*(.+)$/.exec(line);
+            const timedGroupMatch = /^\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*([^:：]{1,20})[：:]\s*(.+)$/.exec(line);
             const simpleGroupMatch = /^([^:：]{1,20})[：:]\s*(.+)$/.exec(line);
 
             if (groupCall && timedGroupMatch) {
@@ -2694,7 +2800,7 @@ export class ChatView {
             }
 
             text = String(text || '')
-                .replace(/^\[[0-9A-Za-z:：]+\]\s*/, '')
+                .replace(/^\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/, '')
                 .replace(/^from\s+\S+[：:]\s*/i, '');
             text = this._stripCallSpeechPrefix(text).trim();
             if (!text) {
@@ -4149,9 +4255,9 @@ renderChatRoom(chat) {
                     }
                 }
                 const parsedVoice = parseWechatVoiceContent(voiceText);
-                voiceText = parsedVoice.voiceText;
+                voiceText = isMe ? parsedVoice.voiceText : hideElevenLabsTags(parsedVoice.voiceText);
                 const voiceTtsText = parsedVoice.ttsText;
-                const voiceDisplay = this._parseWechatBubbleDisplay(voiceText);
+                const voiceDisplay = this._parseWechatBubbleDisplay(voiceText, { hideAudioTags: !isMe });
                 if (!innerThought) innerThought = parsedVoice.innerThought;
                 if (!hasExplicitLegacyDuration) {
                     durationNum = Math.max(2, Math.min(Math.ceil((voiceTtsText || voiceText || '语音').length / 3), 60));
@@ -4757,7 +4863,7 @@ renderChatRoom(chat) {
 
             default:
                 // 🔥 普通文本消息（引用在气泡外下方显示）
-                messageBody = this.renderTextMessageBubble(msg.content, { isGroupChat });
+                messageBody = this.renderTextMessageBubble(msg.content, { isGroupChat, isMe });
                 break;
         }
 
@@ -4801,12 +4907,13 @@ renderChatRoom(chat) {
         `;
     }
 
-    _parseWechatBubbleDisplay(content = '', { stripSpeechPrefix = false } = {}) {
+    _parseWechatBubbleDisplay(content = '', { stripSpeechPrefix = false, hideAudioTags = true } = {}) {
         const rawText = String(content || '').trim();
         const parsedInnerThought = this.extractInnerThought(rawText);
         let visibleText = parsedInnerThought.visibleContent || (parsedInnerThought.innerThought ? '...' : rawText);
         if (stripSpeechPrefix) visibleText = this._stripCallSpeechPrefix(visibleText);
 
+        if (hideAudioTags) visibleText = hideElevenLabsTags(visibleText);
         const parsedTranslation = parseWechatTranslationContent(visibleText);
         return {
             rawText,
@@ -4920,8 +5027,8 @@ renderChatRoom(chat) {
         }
     }
 
-    renderTextMessageBubble(content, { isGroupChat = false } = {}) {
-        const parsed = this._parseWechatBubbleDisplay(content, { stripSpeechPrefix: true });
+    renderTextMessageBubble(content, { isGroupChat = false, isMe = false } = {}) {
+        const parsed = this._parseWechatBubbleDisplay(content, { stripSpeechPrefix: true, hideAudioTags: !isMe });
         const showInnerThought = !!parsed.innerThought;
         const bubbleClasses = [
             'message-text',
@@ -10707,102 +10814,7 @@ renderChatRoom(chat) {
                 const bubble = e.target.closest('.voice-bubble-playable');
                 if (!bubble) return;
 
-                const ttsManager = window.VirtualPhone?.ttsManager;
-
-                if (!ttsManager) {
-                    this.app.phoneShell.showNotification('提示', 'TTS 管理器未初始化', '⚠️');
-                    return;
-                }
-
-                const textToSpeak = stripWechatTranslationContent(bubble.dataset.text);
-                if (!textToSpeak) return;
-
-                // 如果点击正在播放的音频，则停止
-                if (this.currentPlayingMsgId === bubble.id && !this.audioPlayer.paused) {
-                    this.audioPlayer.pause();
-                    this.audioPlayer.currentTime = 0;
-                    bubble.classList.remove('voice-playing');
-                    bubble.style.opacity = '1';
-                    return;
-                }
-
-                // 动态判定发送者音色；自己的语音优先使用个人资料中的专属配置。
-                const userVoice = this._resolveWechatUserVoice();
-                let finalVoice = userVoice.voice;
-                let finalProvider = userVoice.provider;
-                let finalLanguageBoost = 'auto';
-                const msgNode = bubble.closest('.chat-message');
-                const isMe = msgNode && msgNode.classList.contains('message-right');
-
-                if (!isMe) {
-                    // 如果是对方发来的，必须找对方的专属音色
-                    let senderName = this.app.currentChat.name;
-                    // 如果是群聊，找具体的发送者名字
-                    const senderEl = msgNode.querySelector('.message-sender');
-                    if (senderEl) senderName = senderEl.innerText;
-
-                    const { voice, provider, languageBoost } = this._resolveWechatBoundVoiceByName(senderName, { allowGenderFallback: true });
-                    if (voice) {
-                        finalVoice = voice;
-                        finalProvider = provider || finalProvider;
-                        finalLanguageBoost = languageBoost || 'auto';
-                        this._clearMissingBoundVoiceWarn(senderName, { scene: 'chat' });
-                    } else {
-                        // 没有绑定音色且兜底音色也未配置时才拦截
-                        this._notifyMissingBoundVoiceOnce(senderName, { scene: 'chat' });
-                        return; // 中止播放
-                    }
-                }
-                const voice = finalVoice;
-                const provider = finalProvider;
-                const languageBoost = finalLanguageBoost;
-                const messageId = String(bubble.id || '').replace(/^voice-bubble-/, '');
-                const cacheKey = this._buildWechatTtsCacheKey({
-                    messageId,
-                    provider,
-                    voice,
-                    languageBoost,
-                    text: textToSpeak
-                });
-
-                try {
-                    bubble.style.opacity = '0.5'; // 加载中视觉反馈
-                    // 停止之前正在播放的气泡动画
-                    if (this.currentPlayingMsgId) {
-                        const prevBubble = document.getElementById(this.currentPlayingMsgId);
-                        if (prevBubble) prevBubble.classList.remove('voice-playing');
-                    }
-                    let blobUrl = this._wechatTtsCache.get(cacheKey) || '';
-                    if (blobUrl) {
-                        this._touchWechatTtsCacheKey(cacheKey);
-                    } else {
-                        blobUrl = await ttsManager.requestTTS(textToSpeak, {
-                            provider: provider || undefined,
-                            voice: voice || undefined,
-                            languageBoost
-                        });
-                        this._storeWechatTtsCache(cacheKey, blobUrl);
-                    }
-
-                    // 播放音频
-                    this.audioPlayer.src = blobUrl;
-                    this.currentPlayingMsgId = bubble.id;
-
-                    this.audioPlayer.onended = () => {
-                        bubble.classList.remove('voice-playing');
-                        bubble.style.opacity = '1';
-                    };
-
-                    await this.audioPlayer.play();
-                    bubble.classList.add('voice-playing');
-                    bubble.style.opacity = '1';
-
-                } catch (error) {
-                    console.error('TTS Error:', error);
-                    bubble.classList.remove('voice-playing');
-                    bubble.style.opacity = '1';
-                    this.app.phoneShell.showNotification('语音播放失败', error.message, '❌');
-                }
+                await this._playWechatVoiceBubble(bubble);
             });
         }
 
@@ -11868,7 +11880,7 @@ renderChatRoom(chat) {
                     if (fallbackText) {
                         // 走原有的基础清理逻辑
                         fallbackText = fallbackText.replace(/^from[：:]\s*\S+\s*$/gmi, '');
-                        fallbackText = fallbackText.replace(/^\[[0-9A-Za-z:：]+\]\s*/gm, '');
+                        fallbackText = fallbackText.replace(/^\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/gm, '');
                         const weiboTokenResult = this._extractWeiboNewsTokens(fallbackText);
                         fallbackText = weiboTokenResult.text;
                         const lines = fallbackText.split('\n').map(l => l.trim()).filter(l => l);
@@ -15159,6 +15171,9 @@ renderChatRoom(chat) {
         if (isTextMessage || isLocationMessage || isImagePromptMessage) {
             buttonsHtml += `<button type="button" class="msg-action-btn" data-action="edit" data-index="${messageIndex}" data-message-id="${this._escapeHtml(messageId)}" style="background: transparent; color: #333; border: none; border-right: 0.5px solid rgba(0,0,0,0.08); padding: 4px 8px; font-size: 11px; cursor: pointer;">编辑</button>`;
         }
+        if (bubbleEl.matches('.voice-bubble-playable') && bubbleEl.dataset.text?.trim()) {
+            buttonsHtml += `<button type="button" class="msg-action-btn" data-action="regenerate-voice" data-index="${messageIndex}" data-message-id="${this._escapeHtml(messageId)}" style="background: transparent; color: #333; border: none; border-right: 0.5px solid rgba(0,0,0,0.08); padding: 4px 8px; font-size: 11px; cursor: pointer;">重新生成语音</button>`;
+        }
         buttonsHtml += `<button type="button" class="msg-action-btn" data-action="multi-select" data-index="${messageIndex}" data-message-id="${this._escapeHtml(messageId)}" style="background: transparent; color: #333; border: none; border-right: 0.5px solid rgba(0,0,0,0.08); padding: 4px 8px; font-size: 11px; cursor: pointer;">多选</button>`;
         if (isTextMessage || isImageMessage) {
             buttonsHtml += `<button type="button" class="msg-action-btn" data-action="quote" data-index="${messageIndex}" data-message-id="${this._escapeHtml(messageId)}" style="background: transparent; color: #333; border: none; border-right: 0.5px solid rgba(0,0,0,0.08); padding: 4px 8px; font-size: 11px; cursor: pointer;">引用</button>`;
@@ -15251,7 +15266,9 @@ renderChatRoom(chat) {
 
                 cleanupMenu(); // 🔥 核心：执行任何操作前，先打扫干净战场！
 
-                if (action === 'delete') {
+                if (action === 'regenerate-voice') {
+                    if (bubbleEl.isConnected) void this._playWechatVoiceBubble(bubbleEl, { regenerate: true });
+                } else if (action === 'delete') {
                     this.deleteMessage(safeIndex, actionMessageId);
                 } else if (action === 'edit') {
                     const targetMessage = messages?.[safeIndex];
@@ -15317,7 +15334,7 @@ renderChatRoom(chat) {
 
             const isMe = from === 'me' || from === userName;
             const speaker = isMe ? userName : from;
-            const parsed = this._parseWechatBubbleDisplay(text);
+            const parsed = this._parseWechatBubbleDisplay(text, { hideAudioTags: !isMe });
             const hasInnerThought = !!parsed.innerThought;
 
             return `
@@ -16873,9 +16890,9 @@ ${groupParticipants.join('、') || '暂无成员'}
             const contactBlock = contactBlockRegex ? wechatContent.match(contactBlockRegex) : null;
 
             if (contactBlock) {
-                const msgLines = contactBlock[1].match(/\[[0-9A-Za-z:：]+\]\s*(.+)/g);
+                const msgLines = contactBlock[1].match(/\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*(.+)/g);
                 if (msgLines) {
-                    messages = msgLines.map(line => line.replace(/\[[0-9A-Za-z:：]+\]\s*/, '').trim());
+                    messages = msgLines.map(line => line.replace(/\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/, '').trim());
                 }
                 // 如果没有时间戳格式，按行提取（线上模式 发送者: 内容）
                 if (messages.length === 0) {
@@ -16889,7 +16906,7 @@ ${groupParticipants.join('、') || '暂无成员'}
                 // 移除可能的 type:/date: 行和时间戳前缀
                 messages = lines
                     .filter(l => !l.startsWith('type:') && !l.startsWith('date:'))
-                    .map(l => l.replace(/^\[[0-9A-Za-z:：]+\]\s*/, '').trim())
+                    .map(l => l.replace(/^\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/, '').trim())
                     .filter(l => l);
             }
         }
@@ -16902,7 +16919,7 @@ ${groupParticipants.join('、') || '暂无成员'}
                 .replace(/\{[\s\S]*?\}/g, '') // 移除JSON
                 .replace(/---[^-]+---/g, '') // 移除分隔符
                 .replace(/date:\d{1,6}年\d{1,2}月\d{1,2}日/gi, '') // 移除日期
-                .replace(/\[[0-9A-Za-z:：]+\]/g, '') // 移除时间戳
+                .replace(/\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]/g, '') // 移除时间戳
                 .trim();
             cleanText = this._stripWechatCommentWrapper(cleanText);
 
@@ -17526,7 +17543,7 @@ ${groupParticipants.join('、') || '暂无成员'}
         return source
             .split(/\|\|\||\n+/)
             .map(line => String(line || '').trim())
-            .map(line => line.replace(/^\[[0-9A-Za-z:：]+\]\s*/, ''))
+            .map(line => line.replace(/^\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/, ''))
             .map(line => line.replace(/^from\s+\S+[：:]\s*/i, ''))
             .map(line => senderPrefixRegex ? line.replace(senderPrefixRegex, '') : line)
             .map(line => this._stripCallSpeechPrefix(line))

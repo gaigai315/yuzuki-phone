@@ -12,6 +12,7 @@
 // ========================================
 // 通话APP视图层（核心文件）
 // ========================================
+import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 import { readPhoneContextLimit } from '../../config/context-settings.js';
 import { PHONE_CONFIG } from '../../config/apps.js';
@@ -1905,11 +1906,11 @@ export class PhoneCallView {
                     // AI消息按行拆分为多个气泡
                     msg.text.split('\n').filter(l => l.trim()).forEach((line, lineIndex) => {
                         const lineText = line.trim();
-                        messagesHtml += `<div class="${cssClass}" data-msg-id="${this._escapeAttr(`${msgId}_${lineIndex}`)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(lineText)}">${this._escapeHtml(lineText)}</div>`;
+                        messagesHtml += `<div class="${cssClass}" data-msg-id="${this._escapeAttr(`${msgId}_${lineIndex}`)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(lineText)}">${this._escapeHtml(hideElevenLabsTags(lineText))}</div>`;
                     });
                 } else {
                     const ttsAttrs = isUser ? '' : ` data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(msg.text || '')}" data-phone-call-tts-key="${this._escapeAttr(ttsKey)}"`;
-                    messagesHtml += `<div class="${cssClass}"${ttsAttrs}>${this._escapeHtml(msg.text)}</div>`;
+                    messagesHtml += `<div class="${cssClass}"${ttsAttrs}>${this._escapeHtml(isUser ? msg.text : hideElevenLabsTags(msg.text))}</div>`;
                 }
             });
         }
@@ -2425,7 +2426,7 @@ export class PhoneCallView {
                     const bubbleId = `phone-ai-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
                     const msgId = this._buildCallMessageId('ai');
                     messagesDiv.insertAdjacentHTML('beforeend',
-                        `<div class="phone-call-message-ai" id="${bubbleId}" data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-tts-text="${this._escapeAttr(line)}">${this._escapeHtml(line)}</div>`
+                        `<div class="phone-call-message-ai" id="${bubbleId}" data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-tts-text="${this._escapeAttr(line)}">${this._escapeHtml(hideElevenLabsTags(line))}</div>`
                     );
                     this.chatMessages.push({ _id: msgId, from: callerName, text: line });
                     bubbleIds.push(bubbleId);

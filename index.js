@@ -167,8 +167,12 @@ const WECHAT_OFFLINE_INTEROP_PREFERENCE_SUFFIX = '-interop-preference';
 const WECHAT_MESSAGE_SOUND_URL = new URL('./assets/sounds/iphone-message-notification.mp3', ST_PHONE_BASE_URL).href;
 const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
-    date: '2026-12-01',
+    date: '2026-12-04',
     items: [
+        "【新增】语音服务支持 ElevenLabs 官方 API。在「设置 → TTS」填写密钥后可拉取模型和账户音色，也可为微信联系人绑定专属音色。",
+        "【新增】微信语音条、语音及视频通话和手机通话支持 [laughs]、[whispers] 等语气标签。显示对白时隐藏标签，合成时保留。",
+        "【优化】长按微信语音条可选择「重新生成语音」，按当前音色重新合成；平时轻点仍可播放缓存。",
+        "【优化】微信联系人音色面板和聊天多选栏随字体颜色调整背景，联系人编辑页的保存按钮按页面宽度居中显示。",
         "【新增】微信个人资料和联系人资料支持填写角色负面词（UC）。NAI 正文生图匹配到 {{user}} 或 {{角色名}} 时，会将负面词带入对应人物，支持带权重的写法。",
         "【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。",
         "【优化】世界书目录只加载书名，打开条目、搜索全文或生成回复时才逐本读取需要的内容，减少世界书较多时的内存占用。",
@@ -8202,7 +8206,7 @@ if (window.GGP_Loaded) {
                 // 单聊格式没有发送者前缀，避免把“今日14:00...”中的冒号误判为姓名分隔符。
                 const parseGroupSenderPrefix = currentChatType === 'group' && !isWechatSenderCurrentUser(currentContact);
                 const senderMatch = parseGroupSenderPrefix
-                    ? /^\[([0-9A-Za-z:：]+)\]\s*([^:：]{1,40})[：:]\s*(.+)$/.exec(trimmedLine)
+                    ? /^\[((?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4}))\]\s*([^:：]{1,40})[：:]\s*(.+)$/.exec(trimmedLine)
                     : null;
                 const groupSimpleSenderMatch = !senderMatch && parseGroupSenderPrefix
                     ? /^([^:：]{1,40})[：:]\s*(.+)$/.exec(trimmedLine)
@@ -8238,7 +8242,7 @@ if (window.GGP_Loaded) {
                 }
 
                 // 🔥 简单格式：[21:30] 消息内容（单聊）
-                const timeMatch = /^\[([0-9A-Za-z:：]+)\]\s*(.+)$/.exec(trimmedLine);
+                const timeMatch = /^\[((?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4}))\]\s*(.+)$/.exec(trimmedLine);
                 if (timeMatch) {
                     let msgContent = timeMatch[2].trim();
                     let quote = null;

@@ -2088,8 +2088,8 @@ export class WechatApp {
     gap: clamp(10px, 4vw, 28px);
     padding: 12px 12px 14px;
     box-sizing: border-box;
-    border-top: 0.5px solid rgba(0, 0, 0, 0.12);
-    background: rgba(255, 255, 255, 0.92);
+    border-top: 0.5px solid var(--wechat-readable-border, #ddd);
+    background: var(--wechat-readable-surface, #fff) !important;
     backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
@@ -2099,7 +2099,7 @@ export class WechatApp {
     min-width: 42px;
     border: none;
     background: transparent;
-    color: #222 !important;
+    color: var(--wechat-text-color, #222) !important;
     display: inline-flex;
     flex-direction: column;
     align-items: center;
@@ -2125,19 +2125,15 @@ export class WechatApp {
 
 .wechat-message-selection-action.is-muted,
 .wechat-message-selection-action.is-disabled {
-    color: rgba(0, 0, 0, 0.34) !important;
+    opacity: 0.55;
     cursor: default;
-}
-
-.wechat-message-selection-action.is-danger {
-    color: #1f2329 !important;
 }
 
 .wechat-message-selection-action.is-close {
     width: 32px;
     min-width: 32px;
     align-self: center;
-    color: rgba(0, 0, 0, 0.36) !important;
+    opacity: 0.8;
 }
 
 .wechat-message-selection-action.is-close i {
