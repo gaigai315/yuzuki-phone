@@ -3423,7 +3423,7 @@ export class PhoneCallView {
 
         return {
             appClass: `${baseClass} yzp-phone-app-root phone-call-wallpaper-shell`,
-            appStyle: `background-image: url('${this._escapeAttr(wallpaper)}'); background-size: cover; background-position: center;`
+            appStyle: `--phone-call-wallpaper: url('${this._escapeAttr(wallpaper)}');`
         };
     }
 

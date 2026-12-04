@@ -5717,13 +5717,20 @@ input:checked + .toggle-slider:before {
     overflow: hidden;
 }
 
-.phone-call-main.phone-call-wallpaper-shell,
-.phone-call-contacts.phone-call-wallpaper-shell,
-.phone-call-settings.phone-call-wallpaper-shell {
-    background-color: var(--phone-chat-bg, #f5f5f5);
-    background-repeat: no-repeat;
-    background-size: cover;
-    background-position: center;
+#phone-panel-content .phone-screen .phone-call-wallpaper-shell {
+    position: relative;
+    width: 100%;
+}
+#phone-panel-content .phone-screen .phone-call-wallpaper-shell::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background: var(--phone-call-wallpaper) center / cover no-repeat;
+}
+#phone-panel.phone-keyboard-open .phone-screen .phone-call-wallpaper-shell::before {
+    min-height: var(--phone-call-wallpaper-height, 100%);
 }
 
 .phone-call-wallpaper-shell .phone-call-main-header,

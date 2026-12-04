@@ -780,6 +780,11 @@ if (window.GGP_Loaded) {
         const orientationChanged = _phoneStableViewportWidth
             && Math.abs(currentWidth - _phoneStableViewportWidth) > 80;
 
+        if (keyboardOpen && panel && !panel.classList.contains('phone-keyboard-open')) {
+            const wallpaper = panel.querySelector('.phone-view-current .phone-call-wallpaper-shell');
+            if (wallpaper) panel.style.setProperty('--phone-call-wallpaper-height', `${wallpaper.offsetHeight}px`);
+            else panel.style.removeProperty('--phone-call-wallpaper-height');
+        }
         panel?.classList.toggle('phone-keyboard-open', keyboardOpen);
 
         // 收起键盘时，Android 可能先触发 focusout，稍后才恢复 viewport 高度。
