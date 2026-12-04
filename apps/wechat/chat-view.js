@@ -20130,7 +20130,10 @@ ${callTranscript}`;
                 draw();
             }, { signal });
             player.addEventListener('waiting', reset, { signal });
-            for (const event of ['ended', 'error', 'pause']) player.addEventListener(event, finish, { signal });
+            for (const event of ['ended', 'error']) player.addEventListener(event, finish, { signal });
+            player.addEventListener('playing', () => {
+                player.addEventListener('pause', finish, { signal });
+            }, { once: true, signal });
             this._readCallSpeechLevels(blobUrl, signal).then(result => { levels = result; }).catch(() => {});
             if (onlyLine !== null) {
                 player.addEventListener('loadedmetadata', () => {
@@ -20143,7 +20146,7 @@ ${callTranscript}`;
         });
     }
 
-    // 绑定微信通话气泡点击连播事件
+    // 已生成的通话语音按气泡回放。
     bindCallBubbleClickEvents(messagesDiv) {
         if (!messagesDiv || messagesDiv._callEventBound) return;
         messagesDiv._callEventBound = true;
@@ -20155,6 +20158,17 @@ ${callTranscript}`;
             // 🔥 如果正在编辑文本，或者刚刚结束长按，禁止触发语音播报
             if (bubble.dataset.isEditing === "true" || bubble.dataset.suppressClick === "true") return;
 
+            const clip = callAudioByLine.get(bubble.id);
+            const index = clip?.ids.indexOf(bubble.id) ?? -1;
+            if (index >= 0 && clip.lines[index] === this._resolveCallTTSContent(bubble.dataset.text, bubble.dataset.callType)) {
+                const stopOnly = this.currentPlayingCallMsgId === bubble.id && !this.currentTtsRound && !this.audioPlayer.paused;
+                this.stopWechatCallTTS();
+                if (!stopOnly) {
+                    const bubbles = clip.ids.map(id => id === bubble.id ? bubble : null);
+                    await this._playRecordedCallClip(clip, bubbles, index);
+                }
+                return;
+            }
             await this._playCallRound(messagesDiv, bubble.dataset.roundId);
         });
     }
