@@ -16294,53 +16294,14 @@ renderChatRoom(chat) {
                     </div>
                 </div>
 
-                <!-- 底部：输入框和控制按钮 -->
-                <div style="background: rgba(255,255,255,0.24); padding: 10px; flex-shrink: 0; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.16);">
-                    <div style="display: flex; gap: 8px; align-items: center;">
-                        <button type="button" id="video-hangup-btn" style="
-                            width: 30px;
-                            height: 30px;
-                            border-radius: 50%;
-                            background: rgba(255,59,48,0.14);
-                            border: 1px solid rgba(255,59,48,0.35);
-                            color: #ff3b30;
-                            cursor: pointer;
-                            flex-shrink: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                        ">
-                            <i class="fa-solid fa-phone-slash" style="font-size: 13px;"></i>
-                        </button>
-                        <input type="text" id="video-chat-input" placeholder="发送消息..." style="
-                            flex: 1;
-                            min-width: 0;
-                            padding: 8px 18px 8px 12px;
-                            border: 1px solid rgba(255,255,255,0.22);
-                            border-radius: 18px;
-                            background: rgba(255,255,255,0.12);
-                            color: var(--phone-global-text, #000000);
-                            font-size: 13px;
-                            outline: none;
-                            -webkit-user-select: text;
-                            user-select: text;
-                            -webkit-touch-callout: default;
-                            touch-action: auto;
-                        ">
-                        <button id="video-send-btn" style="
-                            width: 30px;
-                            height: 30px;
-                            background: rgba(7,193,96,0.14);
-                            color: #07c160;
-                            border: 1px solid rgba(7,193,96,0.35);
-                            border-radius: 50%;
-                            cursor: pointer;
-                            flex-shrink: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                        "><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
-                    </div>
+                <div class="wechat-call-controls">
+                    <button type="button" id="video-hangup-btn" class="wechat-call-hangup">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i><span>挂断</span>
+                    </button>
+                    <input type="text" id="video-chat-input" placeholder="发送消息..." aria-label="通话消息">
+                    <button type="button" id="video-send-btn" class="wechat-call-send" aria-label="发送消息">
+                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
         </div>
@@ -16355,21 +16316,6 @@ renderChatRoom(chat) {
             }
             .call-avatar-fix div {
                 border-radius: 50% !important;
-            }
-            #video-chat-input {
-                background: rgba(255,255,255,0.12) !important;
-                color: var(--phone-global-text, #000000) !important;
-                -webkit-text-fill-color: var(--phone-global-text, #000000) !important;
-                caret-color: var(--phone-global-text, #000000) !important;
-                border: 1px solid rgba(255,255,255,0.22) !important;
-                box-shadow: inset 0 0 0 1000px rgba(255,255,255,0.12) !important;
-                filter: none !important;
-                opacity: 1 !important;
-            }
-            #video-chat-input::placeholder {
-                color: var(--phone-global-text, #000000) !important;
-                -webkit-text-fill-color: var(--phone-global-text, #000000) !important;
-                opacity: 0.5 !important;
             }
         </style>
     `;
@@ -16487,7 +16433,10 @@ renderChatRoom(chat) {
             if (sendButton) sendButton.disabled = true;
             setVideoCallStatus('red');
             const hangupButton = document.getElementById('video-hangup-btn');
-            if (hangupButton) { hangupButton.title = '返回聊天'; hangupButton.setAttribute('aria-label', '返回聊天'); }
+            if (hangupButton) {
+                hangupButton.title = '返回聊天';
+                hangupButton.textContent = '返回聊天';
+            }
         };
 
         const renderVideoAiLinesSequentially = async (lines, roundId) => {
@@ -17727,56 +17676,14 @@ ${callTranscript}`;
                     </div>
                 </div>
 
-                <!-- 底部：输入框和挂断按钮 -->
-                <div style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px); padding: 8px; flex-shrink: 0;">
-                    <!-- 文字输入行 -->
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <button type="button" id="voice-hangup-btn" style="
-                            width: 32px;
-                            height: 32px;
-                            background: transparent;
-                            border: none;
-                            color: #ff3b30;
-                            font-size: 18px;
-                            cursor: pointer;
-                            flex-shrink: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                        ">
-                            <i class="fa-solid fa-phone-slash"></i>
-                        </button>
-                        <input type="text" id="voice-chat-input" placeholder="发送消息..." style="
-                            flex: 1;
-                            min-width: 0;
-                            padding: 8px 18px 8px 12px;
-                            border: 1px solid rgba(255,255,255,0.22);
-                            border-radius: 18px;
-                            background: rgba(255,255,255,0.12);
-                            color: var(--phone-global-text, #000000);
-                            font-size: 13px;
-                            outline: none;
-                            -webkit-user-select: text;
-                            user-select: text;
-                            -webkit-touch-callout: default;
-                            touch-action: auto;
-                        ">
-                        <button id="voice-send-btn" style="
-                            width: 32px;
-                            height: 32px;
-                            background: transparent;
-                            border: none;
-                            color: #07c160;
-                            font-size: 18px;
-                            cursor: pointer;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            flex-shrink: 0;
-                        ">
-                            <i class="fa-solid fa-paper-plane"></i>
-                        </button>
-                    </div>
+                <div class="wechat-call-controls">
+                    <button type="button" id="voice-hangup-btn" class="wechat-call-hangup">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i><span>挂断</span>
+                    </button>
+                    <input type="text" id="voice-chat-input" placeholder="发送消息..." aria-label="通话消息">
+                    <button type="button" id="voice-send-btn" class="wechat-call-send" aria-label="发送消息">
+                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
         </div>
@@ -17791,21 +17698,6 @@ ${callTranscript}`;
             }
             .call-avatar-fix div {
                 border-radius: 50% !important;
-            }
-            #voice-chat-input {
-                background: rgba(255,255,255,0.12) !important;
-                color: var(--phone-global-text, #000000) !important;
-                -webkit-text-fill-color: var(--phone-global-text, #000000) !important;
-                caret-color: var(--phone-global-text, #000000) !important;
-                border: 1px solid rgba(255,255,255,0.22) !important;
-                box-shadow: inset 0 0 0 1000px rgba(255,255,255,0.12) !important;
-                filter: none !important;
-                opacity: 1 !important;
-            }
-            #voice-chat-input::placeholder {
-                color: var(--phone-global-text, #000000) !important;
-                -webkit-text-fill-color: var(--phone-global-text, #000000) !important;
-                opacity: 0.5 !important;
             }
         </style>
     `;
@@ -17930,7 +17822,10 @@ ${callTranscript}`;
             if (sendButton) sendButton.disabled = true;
             setVoiceCallStatus('red');
             const hangupButton = document.getElementById('voice-hangup-btn');
-            if (hangupButton) { hangupButton.title = '返回聊天'; hangupButton.setAttribute('aria-label', '返回聊天'); }
+            if (hangupButton) {
+                hangupButton.title = '返回聊天';
+                hangupButton.textContent = '返回聊天';
+            }
         };
 
         const renderVoiceAiLinesSequentially = async (lines, roundId) => {
