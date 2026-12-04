@@ -8292,6 +8292,13 @@ input:checked + .toggle-slider:before {
 #phone-panel-content .phone-screen .wechat-call-controls > .wechat-call-hangup {
     background: #ad394b !important;
 }
+#phone-panel-content .phone-screen .wechat-call-controls > .wechat-call-send {
+    background: #95ec69 !important;
+}
+#phone-panel-content .phone-screen .wechat-call-controls > .wechat-call-send i {
+    color: #17351c !important;
+    -webkit-text-fill-color: currentColor !important;
+}
 #phone-panel-content .phone-screen .wechat-call-controls > .wechat-call-hangup i {
     color: #fff !important;
     -webkit-text-fill-color: currentColor !important;
