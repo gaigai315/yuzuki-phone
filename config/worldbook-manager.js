@@ -6,6 +6,8 @@
 const WORLD_INFO_GET_ENDPOINT = '/api/worldinfo/get';
 const WORLDBOOK_APPS = Object.freeze({
     wechat: '微信',
+    'phone-sms': '通话 · 手机短信',
+    'phone-call': '通话 · 手机通话',
     weibo: '微博',
     x: 'X',
     honey: '蜜语',

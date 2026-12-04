@@ -1429,6 +1429,7 @@ export class PhoneCallView {
         }
 
         const pm = this._getPromptManager();
+        await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'phone-sms');
         const smsPrompt = pm?.getPromptForFeature('phone', 'sms') || '';
         const processedSmsPrompt = smsPrompt
             ? smsPrompt
@@ -2739,6 +2740,7 @@ export class PhoneCallView {
             }
 
             const pm = this._getPromptManager();
+            await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'phone-call');
             const callPrompt = pm?.getPromptForFeature('phone', 'call') || '';
             if (callPrompt) {
                 const processedPrompt = callPrompt
@@ -2937,6 +2939,7 @@ export class PhoneCallView {
             // 6️⃣ 通话提示词（phone.call）
             // ========================================
             const pm = this._getPromptManager();
+            await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'phone-call');
             const callPrompt = pm?.getPromptForFeature('phone', 'call') || '';
             if (callPrompt) {
                 const processedPrompt = callPrompt
