@@ -8244,6 +8244,16 @@ input:checked + .toggle-slider:before {
     color: #ffffff !important;
     border-color: transparent !important;
 }
+#phone-panel-content .phone-screen .wechat-app :is(#voice-chat-messages, #video-chat-messages) {
+    scrollbar-width: none !important;
+    scrollbar-gutter: auto !important;
+    touch-action: pan-y;
+    overscroll-behavior-y: contain;
+}
+#phone-panel-content .phone-screen .wechat-app :is(#voice-chat-messages, #video-chat-messages)::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+}
 #phone-panel-content .phone-screen .wechat-app .wechat-call-controls {
     display: flex;
     align-items: center;
