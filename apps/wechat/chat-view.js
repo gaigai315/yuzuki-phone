@@ -16295,8 +16295,8 @@ renderChatRoom(chat) {
                 </div>
 
                 <div class="wechat-call-controls">
-                    <button type="button" id="video-hangup-btn" class="wechat-call-hangup">
-                        <i class="fa-solid fa-phone" aria-hidden="true"></i><span>挂断</span>
+                    <button type="button" id="video-hangup-btn" class="wechat-call-hangup" aria-label="挂断">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i>
                     </button>
                     <input type="text" id="video-chat-input" placeholder="发送消息..." aria-label="通话消息">
                     <button type="button" id="video-send-btn" class="wechat-call-send" aria-label="发送消息">
@@ -16435,7 +16435,8 @@ renderChatRoom(chat) {
             const hangupButton = document.getElementById('video-hangup-btn');
             if (hangupButton) {
                 hangupButton.title = '返回聊天';
-                hangupButton.textContent = '返回聊天';
+                hangupButton.setAttribute('aria-label', '返回聊天');
+                hangupButton.innerHTML = '<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>';
             }
         };
 
@@ -17677,8 +17678,8 @@ ${callTranscript}`;
                 </div>
 
                 <div class="wechat-call-controls">
-                    <button type="button" id="voice-hangup-btn" class="wechat-call-hangup">
-                        <i class="fa-solid fa-phone" aria-hidden="true"></i><span>挂断</span>
+                    <button type="button" id="voice-hangup-btn" class="wechat-call-hangup" aria-label="挂断">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i>
                     </button>
                     <input type="text" id="voice-chat-input" placeholder="发送消息..." aria-label="通话消息">
                     <button type="button" id="voice-send-btn" class="wechat-call-send" aria-label="发送消息">
@@ -17824,7 +17825,8 @@ ${callTranscript}`;
             const hangupButton = document.getElementById('voice-hangup-btn');
             if (hangupButton) {
                 hangupButton.title = '返回聊天';
-                hangupButton.textContent = '返回聊天';
+                hangupButton.setAttribute('aria-label', '返回聊天');
+                hangupButton.innerHTML = '<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>';
             }
         };
 
