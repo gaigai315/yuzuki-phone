@@ -1408,6 +1408,14 @@ export class WechatApp {
     height: 14px;
 }
 
+#phone-panel-content .phone-screen .wechat-call-speaking-avatar {
+    box-shadow: 0 0 0 calc(8px * var(--wechat-speech-level, 0)) rgba(102, 126, 234, .42) !important;
+}
+#phone-panel-content .phone-screen .voice-playing .wechat-call-speech-wave i {
+    transform: scaleY(calc(.28 + var(--wechat-speech-level, 0) * 1.15));
+    transition: transform 70ms linear;
+}
+
 #phone-panel-content .phone-screen .wechat-call-translation-target {
     display: flex;
     align-items: flex-start;

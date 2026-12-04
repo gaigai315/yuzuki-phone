@@ -98,10 +98,10 @@ function hangupControl() {
     return { fire, state: () => ({ hangups, returns }) };
 }
 
-test('desktop hangup click ends once and a later click returns to chat', () => {
+test('desktop hangup click ends the call and returns to chat once', () => {
     const control = hangupControl();
     control.fire('click');
-    assert.deepEqual(control.state(), { hangups: 1, returns: 0 });
+    assert.deepEqual(control.state(), { hangups: 1, returns: 1 });
     control.fire('click');
     assert.deepEqual(control.state(), { hangups: 1, returns: 1 });
 });
@@ -110,9 +110,9 @@ test('mobile touch hangs up without a click and suppresses its synthetic click',
     const control = hangupControl();
     control.fire('touchstart');
     control.fire('touchend');
-    assert.deepEqual(control.state(), { hangups: 1, returns: 0 });
+    assert.deepEqual(control.state(), { hangups: 1, returns: 1 });
     control.fire('click');
-    assert.deepEqual(control.state(), { hangups: 1, returns: 0 });
+    assert.deepEqual(control.state(), { hangups: 1, returns: 1 });
     control.fire('touchstart');
     control.fire('touchend');
     assert.deepEqual(control.state(), { hangups: 1, returns: 1 });

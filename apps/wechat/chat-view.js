@@ -1972,6 +1972,8 @@ export class ChatView {
     }
 
     releaseInactiveResources() {
+        this._callSpeechRequest?.abort();
+        this._finishCallSpeech?.();
         if (this.audioPlayer) {
             try {
                 this.audioPlayer.pause();
@@ -16443,7 +16445,6 @@ renderChatRoom(chat) {
         };
 
         const renderVideoAiLinesSequentially = async (lines, roundId) => {
-            const bubbleMetas = [];
             const renderLines = Array.isArray(lines) ? lines : [];
 
             for (let i = 0; i < renderLines.length; i++) {
@@ -16493,12 +16494,10 @@ renderChatRoom(chat) {
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', aiMsgHtml);
                 chatMessages.push({ from: entry.sender, text: entry.text });
-                bubbleMetas.push({ id: bubbleId, sender: entry.sender, text: entry.text });
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
             }
 
             document.getElementById('video-typing-indicator')?.remove();
-            return bubbleMetas;
         };
 
         // 聊天消息记录
@@ -16527,20 +16526,11 @@ renderChatRoom(chat) {
                 });
                 const roundId = 'round_greeting_' + Date.now();
                 greetingReady = (async () => {
-                    const bubbleMetas = await renderVideoAiLinesSequentially(msgLines, roundId);
-                    if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
+                    messagesDiv.dataset.renderingRound = roundId;
                     this.bindCallBubbleClickEvents(messagesDiv);
-                    const autoTTS = !!window.VirtualPhone?.storage?.get('wechat-call-auto-tts');
-                    this.currentTtsRound = roundId;
-                    if (autoTTS) {
-                        for (let i = 0; i < bubbleMetas.length; i++) {
-                            if (this.currentTtsRound !== roundId) break;
-                            const bubble = document.getElementById(bubbleMetas[i].id);
-                            const ttsText = this._resolveCallTTSContent(bubbleMetas[i].text, 'video');
-                            if (!ttsText) continue;
-                            await this.playWechatCallTTS(ttsText, bubble);
-                        }
-                    }
+                    await renderVideoAiLinesSequentially(msgLines, roundId);
+                    if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
+                    await this._finishRenderingCallRound(messagesDiv, roundId);
                     if (greetingHangup.ended) finishCall('character');
                 })();
             }
@@ -16596,21 +16586,12 @@ renderChatRoom(chat) {
                     isGroupCall
                 });
                 const renderLines = aiEntries.length > 0 ? aiEntries : (hangupReply.ended ? [] : [{ sender: contact.name, text: '...' }]);
-                const bubbleMetas = await renderVideoAiLinesSequentially(renderLines, roundId);
+                messagesDiv.dataset.renderingRound = roundId;
+                this.bindCallBubbleClickEvents(messagesDiv);
+                await renderVideoAiLinesSequentially(renderLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
 
-                this.bindCallBubbleClickEvents(messagesDiv);
-                const autoTTS = !!window.VirtualPhone?.storage?.get('wechat-call-auto-tts');
-                this.currentTtsRound = roundId;
-                if (autoTTS) {
-                    for (let i = 0; i < bubbleMetas.length; i++) {
-                        if (this.currentTtsRound !== roundId) break;
-                        const bubble = document.getElementById(bubbleMetas[i].id);
-                        const ttsText = this._resolveCallTTSContent(bubbleMetas[i].text, 'video');
-                        if (!ttsText) continue;
-                        await this.playWechatCallTTS(ttsText, bubble);
-                    }
-                }
+                await this._finishRenderingCallRound(messagesDiv, roundId);
                 if (hangupReply.ended) finishCall('character');
             } catch (error) {
                 console.error('❌ 视频通话消息发送失败:', error);
@@ -17008,14 +16989,14 @@ ${groupParticipants.join('、') || '暂无成员'}
 
     _bindWechatCallHangup(button, finishCall, isEnded) {
         if (!button) return;
-        let suppressClickUntil = 0;
+        let returnedToChat = false;
         const activate = event => {
             event.preventDefault();
             event.stopPropagation();
-            if (event.type === 'click' && Date.now() < suppressClickUntil) return;
-            if (event.type === 'touchend') suppressClickUntil = Date.now() + 700;
-            if (isEnded()) this.app.render();
-            else finishCall('user');
+            if (returnedToChat) return;
+            returnedToChat = true;
+            if (!isEnded()) finishCall('user');
+            this.app.render();
         };
         button.addEventListener('touchstart', event => event.preventDefault(), { passive: false });
         button.addEventListener('touchend', activate, { passive: false });
@@ -17659,7 +17640,7 @@ ${callTranscript}`;
 
                 <!-- 顶部：头像区域 -->
                 <div style="padding: 8px; text-align: center; flex-shrink: 0;">
-                    <div class="call-avatar-fix" style="
+                    <div class="call-avatar-fix wechat-call-speaking-avatar" style="
                         width: 40px;
                         height: 40px;
                         border-radius: 50%;
@@ -17670,7 +17651,7 @@ ${callTranscript}`;
                         justify-content: center;
                         font-size: 20px;
                         box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.5);
-                        animation: voice-glow 2s infinite;
+                        transition: box-shadow 70ms linear;
                         overflow: hidden;
                     ">
                         ${this.app.renderAvatar(contact.avatar, '👤', contact.name)}
@@ -17754,10 +17735,6 @@ ${callTranscript}`;
         </div>
 
         <style>
-            @keyframes voice-glow {
-                0%, 100% { box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.5); }
-                50% { box-shadow: 0 0 0 8px rgba(102, 126, 234, 0); }
-            }
             .call-avatar-fix img {
                 width: 100% !important;
                 height: 100% !important;
@@ -17909,7 +17886,6 @@ ${callTranscript}`;
         };
 
         const renderVoiceAiLinesSequentially = async (lines, roundId) => {
-            const bubbleMetas = [];
             const renderLines = Array.isArray(lines) ? lines : [];
 
             for (let i = 0; i < renderLines.length; i++) {
@@ -17959,12 +17935,10 @@ ${callTranscript}`;
                 `;
                 messagesDiv.insertAdjacentHTML('beforeend', aiMsgHtml);
                 chatMessages.push({ from: entry.sender, text: entry.text });
-                bubbleMetas.push({ id: bubbleId, sender: entry.sender, text: entry.text });
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
             }
 
             document.getElementById('voice-typing-indicator')?.remove();
-            return bubbleMetas;
         };
 
         // 计时器
@@ -17999,18 +17973,11 @@ ${callTranscript}`;
                 });
                 const roundId = 'round_greeting_' + Date.now();
                 greetingReady = (async () => {
-                    const bubbleMetas = await renderVoiceAiLinesSequentially(msgLines, roundId);
-                    if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
+                    messagesDiv.dataset.renderingRound = roundId;
                     this.bindCallBubbleClickEvents(messagesDiv);
-                    const autoTTS = !!window.VirtualPhone?.storage?.get('wechat-call-auto-tts');
-                    this.currentTtsRound = roundId;
-                    if (autoTTS) {
-                        for (let i = 0; i < bubbleMetas.length; i++) {
-                            if (this.currentTtsRound !== roundId) break;
-                            const bubble = document.getElementById(bubbleMetas[i].id);
-                            await this.playWechatCallTTS(bubbleMetas[i].text, bubble);
-                        }
-                    }
+                    await renderVoiceAiLinesSequentially(msgLines, roundId);
+                    if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
+                    await this._finishRenderingCallRound(messagesDiv, roundId);
                     if (greetingHangup.ended) finishCall('character');
                 })();
             }
@@ -18059,19 +18026,12 @@ ${callTranscript}`;
                     isGroupCall
                 });
                 const renderLines = aiEntries.length > 0 ? aiEntries : (hangupReply.ended ? [] : [{ sender: contact.name, text: '...' }]);
-                const bubbleMetas = await renderVoiceAiLinesSequentially(renderLines, roundId);
+                messagesDiv.dataset.renderingRound = roundId;
+                this.bindCallBubbleClickEvents(messagesDiv);
+                await renderVoiceAiLinesSequentially(renderLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
 
-                this.bindCallBubbleClickEvents(messagesDiv);
-                const autoTTS = !!window.VirtualPhone?.storage?.get('wechat-call-auto-tts');
-                this.currentTtsRound = roundId;
-                if (autoTTS) {
-                    for (let i = 0; i < bubbleMetas.length; i++) {
-                        if (this.currentTtsRound !== roundId) break;
-                        const bubble = document.getElementById(bubbleMetas[i].id);
-                        await this.playWechatCallTTS(bubbleMetas[i].text, bubble);
-                    }
-                }
+                await this._finishRenderingCallRound(messagesDiv, roundId);
                 if (hangupReply.ended) finishCall('character');
             } catch (error) {
                 console.error('❌ 语音通话消息发送失败:', error);
@@ -19898,12 +19858,34 @@ ${callTranscript}`;
         return normalizeName(this.app?.currentChat?.name || '对方') || '对方';
     }
 
+    async _readCallSpeechLevels(blobUrl, signal) {
+        const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Decoder) return null;
+        const bytes = await (await fetch(blobUrl, { signal })).arrayBuffer();
+        const audio = await new Decoder(1, 1, 24000).decodeAudioData(bytes);
+        if (signal.aborted) return null;
+        const samples = audio.getChannelData(0);
+        const step = Math.round(audio.sampleRate / 25);
+        const levels = new Float32Array(Math.ceil(samples.length / step));
+        for (let i = 0; i < levels.length; i++) {
+            const start = i * step;
+            const end = Math.min(start + step, samples.length);
+            let energy = 0;
+            for (let j = start; j < end; j++) energy += samples[j] * samples[j];
+            levels[i] = Math.min(1, 3.5 * Math.sqrt(energy / (end - start)));
+        }
+        return levels;
+    }
+
     // 停止微信通话的TTS播放
     stopWechatCallTTS() {
         this.currentTtsRound = null; // 打断任何正在进行的队列
+        this._callSpeechRequest?.abort();
+        this._callSpeechRequest = null;
+        this._finishCallSpeech?.();
         if (this.audioPlayer) {
             this.audioPlayer.pause();
-            this.audioPlayer.src = '';
+            this.audioPlayer.removeAttribute('src');
         }
         if (this.currentPlayingCallMsgId) {
             const prevBubble = document.getElementById(this.currentPlayingCallMsgId);
@@ -19912,12 +19894,58 @@ ${callTranscript}`;
         }
     }
 
+    async _finishRenderingCallRound(messagesDiv, roundId) {
+        if (messagesDiv.dataset.renderingRound !== roundId) return;
+        delete messagesDiv.dataset.renderingRound;
+        const pending = messagesDiv.dataset.pendingSpeech;
+        delete messagesDiv.dataset.pendingSpeech;
+        if (pending || window.VirtualPhone?.storage?.get('wechat-call-auto-tts')) {
+            await this._playCallRound(messagesDiv, roundId, pending === 'regenerate');
+        }
+    }
+
+    async _playCallRound(messagesDiv, roundId, regenerate = false) {
+        if (messagesDiv.dataset.renderingRound === roundId) {
+            messagesDiv.dataset.pendingSpeech = regenerate ? 'regenerate' : 'play';
+            return;
+        }
+        if (this.currentTtsRound?.id === roundId && !regenerate) {
+            if (!this.audioPlayer.paused) this.stopWechatCallTTS();
+            return;
+        }
+        this.stopWechatCallTTS();
+        const round = { id: roundId };
+        this.currentTtsRound = round;
+        const groups = [];
+        for (const bubble of messagesDiv.querySelectorAll('.wechat-call-ai-bubble')) {
+            if (bubble.dataset.roundId !== roundId || bubble.closest('.call-msg-row')?.style.display === 'none') continue;
+            const text = this._resolveCallTTSContent(bubble.dataset.text, bubble.dataset.callType);
+            if (!text) continue;
+            const sender = this._resolveCallBubbleSenderName(bubble);
+            let group = groups[groups.length - 1];
+            if (!group || group.sender !== sender) {
+                group = { sender, bubbles: [], lines: [] };
+                groups.push(group);
+            }
+            group.bubbles.push(bubble);
+            group.lines.push(text);
+        }
+        try {
+            for (const group of groups) {
+                if (this.currentTtsRound !== round) break;
+                await this.playWechatCallTTS(group.lines.join('\n'), group.bubbles, regenerate);
+            }
+        } finally {
+            if (this.currentTtsRound === round) this.currentTtsRound = null;
+        }
+    }
+
     // 播放微信通话的TTS
-    async playWechatCallTTS(text, bubble) {
+    async playWechatCallTTS(textToSpeak, bubbles, regenerate) {
+        const bubble = bubbles[0];
         const storage = window.VirtualPhone?.storage;
         const ttsManager = window.VirtualPhone?.ttsManager;
         if (!storage) return;
-        const textToSpeak = this._resolveCallTTSContent(text, bubble?.dataset?.callType || 'voice');
         if (!textToSpeak) return;
         // 对方必须使用绑定音色；自己的语音优先使用个人资料中的专属配置。
         const userVoice = this._resolveWechatUserVoice();
@@ -19951,39 +19979,74 @@ ${callTranscript}`;
 
         if (!ttsManager) return;
 
+        const cacheKey = this._buildWechatTtsCacheKey({
+            messageId: 'call-' + bubble.id, provider, voice, languageBoost, text: textToSpeak
+        });
+        const request = new AbortController();
+        this._callSpeechRequest = request;
         try {
-            // 停止上一个
-            if (this.currentPlayingCallMsgId) {
-                const prevBubble = document.getElementById(this.currentPlayingCallMsgId);
-                if (prevBubble) prevBubble.classList.remove('voice-playing');
+            let blobUrl = regenerate ? '' : this._wechatTtsCache.get(cacheKey);
+            if (!blobUrl) {
+                blobUrl = await ttsManager.requestTTS(textToSpeak, {
+                    provider: provider || undefined, voice: voice || undefined, languageBoost, signal: request.signal
+                });
+                if (request.signal.aborted || !bubble.isConnected) {
+                    URL.revokeObjectURL(blobUrl);
+                    return;
+                }
+                this._storeWechatTtsCache(cacheKey, blobUrl);
+            } else {
+                this._touchWechatTtsCacheKey(cacheKey);
             }
 
-            const blobUrl = await ttsManager.requestTTS(textToSpeak, {
-                provider: provider || undefined,
-                voice: voice || undefined,
-                languageBoost
-            });
-
-            this.audioPlayer.src = blobUrl;
-            this.currentPlayingCallMsgId = bubble ? bubble.id : null;
-            if (bubble) bubble.classList.add('voice-playing');
-
-            await new Promise((resolve, reject) => {
-                this.audioPlayer.onended = () => {
-                    if (bubble) bubble.classList.remove('voice-playing');
-                    URL.revokeObjectURL(blobUrl);
+            const player = this.audioPlayer;
+            const avatar = bubble?.closest('.wechat-content')?.querySelector('.wechat-call-speaking-avatar');
+            this.currentPlayingCallMsgId = bubble?.id || null;
+            await new Promise(resolve => {
+                const controller = new AbortController();
+                const { signal } = controller;
+                let frame = 0;
+                let levels;
+                const draw = () => {
+                    const level = levels?.[Math.floor(player.currentTime * 25)] || 0;
+                    for (const item of bubbles) item.style.setProperty('--wechat-speech-level', level);
+                    avatar?.style.setProperty('--wechat-speech-level', level);
+                    frame = requestAnimationFrame(draw);
+                };
+                const reset = () => {
+                    cancelAnimationFrame(frame);
+                    for (const item of bubbles) {
+                        item.style.removeProperty('--wechat-speech-level');
+                        item.classList.remove('voice-playing');
+                    }
+                    avatar?.style.removeProperty('--wechat-speech-level');
+                };
+                const finish = () => {
+                    if (signal.aborted) return;
+                    controller.abort();
+                    reset();
+                    player.pause();
                     this.currentPlayingCallMsgId = null;
+                    this._finishCallSpeech = null;
                     resolve();
                 };
-                this.audioPlayer.onerror = (e) => {
-                    if (bubble) bubble.classList.remove('voice-playing');
-                    URL.revokeObjectURL(blobUrl);
-                    this.currentPlayingCallMsgId = null;
-                    resolve(); // 容错继续下一个
-                };
-                this.audioPlayer.play().catch(() => resolve());
+                this._finishCallSpeech = finish;
+                player.src = blobUrl;
+                player.onended = null;
+                player.onerror = null;
+                player.addEventListener('playing', () => {
+                    cancelAnimationFrame(frame);
+                    for (const item of bubbles) item.classList.add('voice-playing');
+                    draw();
+                }, { signal });
+                player.addEventListener('waiting', reset, { signal });
+                for (const event of ['ended', 'error', 'pause']) player.addEventListener(event, finish, { signal });
+                this._readCallSpeechLevels(blobUrl, signal).then(result => { levels = result; }).catch(() => {});
+                player.play().catch(finish);
             });
         } catch (error) {
+            if (request.signal.aborted) return;
+            this.app.phoneShell.showNotification('通话语音生成失败', error.message, '⚠️');
             console.error('Call TTS Error:', error);
             if (bubble) bubble.classList.remove('voice-playing');
         }
@@ -20001,27 +20064,7 @@ ${callTranscript}`;
             // 🔥 如果正在编辑文本，或者刚刚结束长按，禁止触发语音播报
             if (bubble.dataset.isEditing === "true" || bubble.dataset.suppressClick === "true") return;
 
-            // 再次点击正在播放的气泡 -> 停止播放并中断当前序列
-            if (this.currentPlayingCallMsgId === bubble.id && !this.audioPlayer.paused) {
-                this.stopWechatCallTTS();
-                return;
-            }
-
-            const roundId = bubble.dataset.roundId;
-            this.currentTtsRound = 'manual_' + Date.now(); // 生成新手工队列标记，打断旧队列
-            const currentManualRound = this.currentTtsRound;
-
-            const allBubbles = Array.from(messagesDiv.querySelectorAll(`.wechat-call-ai-bubble[data-round-id="${roundId}"]`));
-            const startIndex = allBubbles.indexOf(bubble);
-            if (startIndex !== -1) {
-                for (let i = startIndex; i < allBubbles.length; i++) {
-                    if (this.currentTtsRound !== currentManualRound) break; // 中途被打断
-                    const b = allBubbles[i];
-                    const ttsText = this._resolveCallTTSContent(b.dataset.text, b.dataset.callType || 'voice');
-                    if (!ttsText) continue;
-                    await this.playWechatCallTTS(ttsText, b);
-                }
-            }
+            await this._playCallRound(messagesDiv, bubble.dataset.roundId);
         });
     }
 
@@ -20071,6 +20114,7 @@ ${callTranscript}`;
             `;
             menuEl.innerHTML = `
                 <button class="call-action-btn" data-action="edit" style="background:transparent;color:#333;border:none;border-right:1px solid #eee;padding:6px 12px;font-size:12px;cursor:pointer;">编辑</button>
+                ${bubbleEl.matches('.wechat-call-ai-bubble') ? '<button class="call-action-btn" data-action="regenerate" style="background:transparent;color:#333;border:none;border-right:1px solid #eee;padding:6px 12px;font-size:12px;cursor:pointer;">重新生成本轮语音</button>' : ''}
                 <button class="call-action-btn" data-action="delete" style="background:transparent;color:#ff3b30;border:none;padding:6px 12px;font-size:12px;cursor:pointer;">删除</button>
             `;
 
@@ -20082,7 +20126,9 @@ ${callTranscript}`;
                     const action = btn.dataset.action;
                     menuEl.remove();
 
-                    if (action === 'delete') {
+                    if (action === 'regenerate') {
+                        void this._playCallRound(messagesDiv, bubbleEl.dataset.roundId, true);
+                    } else if (action === 'delete') {
                         // 隐藏气泡并打上删除标记
                         bubbleEl.closest('.call-msg-row').style.display = 'none';
                         chatMessages[index].isDeleted = true;
@@ -20181,7 +20227,7 @@ ${callTranscript}`;
         };
 
         const handleStart = (e) => {
-            if (e.target.closest?.('.wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (e.target.closest?.('.call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
             const bubble = e.target.closest('.call-msg-bubble');
             if (!bubble || bubble.dataset.isEditing === "true") return;
             touchStartTarget = bubble;
