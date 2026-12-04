@@ -5573,6 +5573,46 @@ input:checked + .toggle-slider:before {
 }
 
 /* 通话记录首页 */
+#phone-panel-content .phone-screen .phone-call-active .phone-call-bottom {
+    background: transparent;
+}
+#phone-panel-content .phone-screen .phone-call-active .phone-call-bottom > button {
+    box-sizing: border-box;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    font-size: 14px;
+}
+#phone-panel-content .phone-screen #phone-call-send {
+    background: #95ec69 !important;
+}
+#phone-panel-content .phone-screen #phone-call-hangup {
+    background: #ad394b !important;
+}
+#phone-panel-content .phone-screen .phone-call-active .phone-call-bottom > button i {
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+}
+#phone-panel-content .phone-screen #phone-call-hangup .fa-phone {
+    transform: rotate(135deg);
+}
+#phone-panel-content .phone-screen #phone-call-regen {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 12px;
+}
+#phone-panel-content .phone-screen .phone-call-active-name {
+    min-width: 0;
+}
+#phone-panel-content .phone-screen .phone-call-active-name > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 #phone-panel-content .phone-screen .yzp-phone-app-root {
     isolation: isolate;
     contain: layout paint style;

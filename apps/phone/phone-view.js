@@ -2277,7 +2277,13 @@ export class PhoneCallView {
         const html = `
             <div class="phone-call-active">
                 <div class="phone-call-active-header">
-                    <div class="phone-call-active-name">${callerName}<span class="phone-call-status-dot phone-dot-green" id="phone-call-status-dot"></span></div>
+                    <div class="phone-call-active-name">
+                        <span>${this._escapeHtml(callerName)}</span>
+                        <span class="phone-call-status-dot phone-dot-green" id="phone-call-status-dot"></span>
+                        <button type="button" class="phone-call-regen-btn" id="phone-call-regen" title="重新生成" aria-label="重新生成" style="display:none">
+                            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                        </button>
+                    </div>
                     <div class="phone-call-active-timer" id="phone-call-timer">00:00</div>
                 </div>
 
@@ -2293,15 +2299,12 @@ export class PhoneCallView {
                 </div>
 
                 <div class="phone-call-bottom">
+                    <button type="button" class="phone-call-hangup-btn" id="phone-call-hangup" aria-label="挂断">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                    </button>
                     <input type="text" class="phone-call-input" id="phone-call-input" placeholder="${isOutgoingCall ? '等待对方回应...' : '发送消息...'}"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}>
-                    <button class="phone-call-regen-btn" id="phone-call-regen" title="重新生成" style="display:none; color: rgba(255,255,255,0.7);">
-                        <i class="fa-solid fa-rotate-right" style="color: inherit;"></i>
-                    </button>
-                    <button class="phone-call-send-btn" id="phone-call-send" style="color: #34c759;"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}>
-                        <i class="fa-solid fa-paper-plane" style="color: inherit;"></i>
-                    </button>
-                    <button class="phone-call-hangup-btn" id="phone-call-hangup" style="color: #ff3b30;">
-                        <i class="fa-solid fa-phone-slash" style="color: inherit;"></i>
+                    <button type="button" class="phone-call-send-btn" id="phone-call-send" aria-label="发送消息"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}>
+                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -2741,6 +2744,7 @@ export class PhoneCallView {
 
             const pm = this._getPromptManager();
             await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'phone-call');
+            await this._appendWechatHistoryForCall(messages, callRoleName, userName);
             const callPrompt = pm?.getPromptForFeature('phone', 'call') || '';
             if (callPrompt) {
                 const processedPrompt = callPrompt
@@ -2923,23 +2927,12 @@ export class PhoneCallView {
             });
 
             // ========================================
-            // 5️⃣ 同一联系人的微信单聊记录
-            // ========================================
-            const wechatHistoryContext = await this._buildWechatHistoryContextForCall(callRoleName, userName);
-            if (wechatHistoryContext) {
-                messages.push({
-                    role: 'system',
-                    content: wechatHistoryContext,
-                    name: 'SYSTEM (微信单聊记录)',
-                    isPhoneMessage: true
-                });
-            }
-
             // ========================================
             // 6️⃣ 通话提示词（phone.call）
             // ========================================
             const pm = this._getPromptManager();
             await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'phone-call');
+            await this._appendWechatHistoryForCall(messages, callRoleName, userName);
             const callPrompt = pm?.getPromptForFeature('phone', 'call') || '';
             if (callPrompt) {
                 const processedPrompt = callPrompt
@@ -3509,6 +3502,11 @@ export class PhoneCallView {
         return content || `[${type}]`;
     }
 
+    async _appendWechatHistoryForCall(messages, callerName, userName) {
+        const content = await this._buildWechatHistoryContextForCall(callerName, userName);
+        if (content) messages.push({ role: 'system', name: 'SYSTEM (微信单聊记录)', content, isPhoneMessage: true });
+    }
+
     async _buildWechatHistoryContextForCall(callerName, userName = '用户') {
         const callerKey = this._normalizeWechatLookupName(callerName);
         if (!callerKey) return '';
@@ -3518,16 +3516,14 @@ export class PhoneCallView {
             if (!wechatData) return '';
 
             const contacts = typeof wechatData.getContacts === 'function' ? (wechatData.getContacts() || []) : [];
-            const contact = contacts.find(item => [item?.name, item?.remark, item?.nickname]
-                .some(value => this._normalizeWechatLookupName(value) === callerKey)) || null;
-            const chatList = typeof wechatData.getChatList === 'function' ? (wechatData.getChatList() || []) : [];
-            const chat = (contact?.id && typeof wechatData.getChatByContactId === 'function'
-                ? wechatData.getChatByContactId(contact.id)
-                : null)
-                || chatList.find(item => item?.type !== 'group'
-                    && [item?.name, item?.remark, item?.nickname]
-                        .some(value => this._normalizeWechatLookupName(value) === callerKey))
-                || null;
+            const matches = value => this._normalizeWechatLookupName(value) === callerKey;
+            const contact = contacts.find(item => matches(item.realName) || matches(item.alias))
+                || contacts.find(item => [item.name, item.remark, item.nickname].some(matches));
+            const chats = (wechatData.getChatList?.() || []).filter(item => item.type !== 'group');
+            const legacyNames = new Set([callerName, contact?.realName, contact?.alias, contact?.name, contact?.nickname, contact?.remark]
+                .map(value => this._normalizeWechatLookupName(value)).filter(Boolean));
+            const chat = chats.find(item => contact?.id && item.contactId === contact.id)
+                || chats.find(item => (!contact || !item.contactId) && legacyNames.has(this._normalizeWechatLookupName(item.name)));
             if (!chat || chat.type === 'group' || typeof wechatData.getMessages !== 'function') return '';
 
             const storage = window.VirtualPhone?.storage || this.app?.storage;
@@ -3547,7 +3543,7 @@ export class PhoneCallView {
                 const transcriptLines = message?.type === 'call_record' && Array.isArray(message.transcript)
                     ? message.transcript.length
                     : 0;
-                totalLines += transcriptLines + 1;
+                totalLines += message.type === 'call_record' && message.status === 'answered' ? transcriptLines + 2 : 1;
                 startIndex = index;
                 if (totalLines >= messageLimit) break;
             }
@@ -3555,7 +3551,7 @@ export class PhoneCallView {
             const recentMessages = allMessages.slice(startIndex);
             if (recentMessages.length === 0) return '';
 
-            const contactName = String(chat.name || contact?.name || callerName || '当前联系人').trim();
+            const contactName = String(contact?.realName || contact?.alias || chat.name || callerName || '当前联系人').trim();
             let text = `【💬 与 ${contactName} 的微信单聊记录】\n`;
             text += '以下内容来自微信中同一联系人的单聊，仅作为本次电话交流的既有背景；不要逐字复述。\n\n';
             let lastDate = '';
