@@ -17,6 +17,7 @@ import { CALL_HANGUP_RULE, parseCallHangupReply } from '../../config/call-hangup
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 import { startCallTimer } from '../../config/call-timer.js?v=20261120-story-offset';
+import { getCallSuspendManager } from '../../phone/call-suspend-manager.js';
 import { parseWechatFile, formatWechatFile, tokenizeWechatFiles, getWechatFileAppearance } from './file-message.js';
 import { ImageCropper } from '../settings/image-cropper.js';
 import { captureWechatChatSnapshot } from './chat-snapshot.js';
@@ -16238,6 +16239,9 @@ renderChatRoom(chat) {
                     <span class="wechat-header-title-text">${contact.name}${isGroupCall ? '<span style="font-size:11px; margin-left:4px; opacity:0.88;">(群视频)</span>' : ''}<span class="status-dot dot-green" id="video-call-status-dot"></span></span>
                 </div>
                 <div class="wechat-header-right">
+                    <button type="button" id="video-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
+                        <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
+                    </button>
                     <span id="video-timer" style="font-size: 13px; color: rgba(255,255,255,0.9);">00:00</span>
                 </div>
             </div>
@@ -16416,6 +16420,7 @@ renderChatRoom(chat) {
         const finishCall = (endedBy) => {
             if (callEnded || !callMessagesElement?.isConnected) return;
             callEnded = true;
+            globalThis?.window?.VirtualPhone?.callSuspendManager?.clear?.();
             this.stopWechatCallTTS();
             clearInterval(videoTimer);
             clearVideoBatchTimer();
@@ -16427,7 +16432,7 @@ renderChatRoom(chat) {
                 text: endedBy === 'user' ? '已挂断（用户主动挂断）' : '已挂断（角色主动挂断）',
                 type: 'call_hangup', endedBy
             });
-            const effectiveDurationSec = Math.max(videoDuration, Math.floor((Date.now() - callStartEpoch) / 1000));
+            const effectiveDurationSec = videoDuration;
             const durationText = `${Math.floor(effectiveDurationSec / 60)}分${effectiveDurationSec % 60}秒`;
             try {
                 this.addCallRecord('video', 'answered', durationText, {
@@ -16547,7 +16552,7 @@ renderChatRoom(chat) {
 
         // 计时器
         let videoDuration = initialElapsedSeconds;
-        const videoTimer = startCallTimer(document.getElementById('video-timer'), seconds => {
+        let videoTimer = startCallTimer(document.getElementById('video-timer'), seconds => {
             videoDuration = seconds;
         }, undefined, initialElapsedSeconds);
         this._wechatCallTimer = videoTimer;
@@ -16722,6 +16727,26 @@ renderChatRoom(chat) {
         // 挂断
         const hangupButton = callMessagesElement?.closest?.('.wechat-app')?.querySelector('#video-hangup-btn')
             || document.getElementById('video-hangup-btn');
+        const videoSuspendManager = getCallSuspendManager();
+        const videoSuspendId = videoSuspendManager.register({
+            id: `wechat-video-${contact.id}-${Date.now()}`,
+            type: 'video',
+            viewId: 'wechat-call-overlay',
+            phoneShell: this.app.phoneShell,
+            pause: () => {
+                clearInterval(videoTimer);
+                clearVideoBatchTimer();
+                this.stopWechatCallTTS();
+            },
+            resume: () => {
+                if (callEnded) return;
+                videoTimer = startCallTimer(document.getElementById('video-timer'), seconds => {
+                    videoDuration = seconds;
+                }, undefined, videoDuration);
+                if (videoPendingUserLines.length > 0) restartVideoPendingTimerIfNeeded();
+            }
+        });
+        document.getElementById('video-suspend-btn')?.addEventListener('click', () => videoSuspendManager.suspend(videoSuspendId));
         this._bindWechatCallHangup(hangupButton, finishCall, () => callEnded);
         this._resumeOfflineAcceptedCall({
             options: callOptions, contact, greetingReady, history: chatMessages,
@@ -17679,6 +17704,9 @@ ${callTranscript}`;
                     <span class="wechat-header-title-text">${contact.name}${isGroupCall ? '<span style="font-size:11px; margin-left:4px; opacity:0.78;">(群语音)</span>' : ''}<span class="status-dot dot-green" id="voice-call-status-dot"></span></span>
                 </div>
                 <div class="wechat-header-right">
+                    <button type="button" id="voice-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
+                        <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
+                    </button>
                     <span id="call-timer" style="font-size: 13px; color: #666;">00:00</span>
                 </div>
             </div>
@@ -17842,6 +17870,7 @@ ${callTranscript}`;
         const finishCall = (endedBy) => {
             if (callEnded || !callMessagesElement?.isConnected) return;
             callEnded = true;
+            globalThis?.window?.VirtualPhone?.callSuspendManager?.clear?.();
             this.stopWechatCallTTS();
             clearInterval(callTimer);
             clearVoiceBatchTimer();
@@ -17853,7 +17882,7 @@ ${callTranscript}`;
                 text: endedBy === 'user' ? '已挂断（用户主动挂断）' : '已挂断（角色主动挂断）',
                 type: 'call_hangup', endedBy
             });
-            const effectiveDurationSec = Math.max(callDuration, Math.floor((Date.now() - callStartEpoch) / 1000));
+            const effectiveDurationSec = callDuration;
             const durationText = `${Math.floor(effectiveDurationSec / 60)}分${effectiveDurationSec % 60}秒`;
             try {
                 this.addCallRecord('voice', 'answered', durationText, {
@@ -17937,7 +17966,7 @@ ${callTranscript}`;
 
         // 计时器
         let callDuration = initialElapsedSeconds;
-        const callTimer = startCallTimer(document.getElementById('call-timer'), seconds => {
+        let callTimer = startCallTimer(document.getElementById('call-timer'), seconds => {
             callDuration = seconds;
         }, undefined, initialElapsedSeconds);
         this._wechatCallTimer = callTimer;
@@ -18145,6 +18174,26 @@ ${callTranscript}`;
         // 挂断
         const hangupButton = callMessagesElement?.closest?.('.wechat-app')?.querySelector('#voice-hangup-btn')
             || document.getElementById('voice-hangup-btn');
+        const voiceSuspendManager = getCallSuspendManager();
+        const voiceSuspendId = voiceSuspendManager.register({
+            id: `wechat-voice-${contact.id}-${Date.now()}`,
+            type: 'voice',
+            viewId: 'wechat-call-overlay',
+            phoneShell: this.app.phoneShell,
+            pause: () => {
+                clearInterval(callTimer);
+                clearVoiceBatchTimer();
+                this.stopWechatCallTTS();
+            },
+            resume: () => {
+                if (callEnded) return;
+                callTimer = startCallTimer(document.getElementById('call-timer'), seconds => {
+                    callDuration = seconds;
+                }, undefined, callDuration);
+                if (voicePendingUserLines.length > 0) restartVoicePendingTimerIfNeeded();
+            }
+        });
+        document.getElementById('voice-suspend-btn')?.addEventListener('click', () => voiceSuspendManager.suspend(voiceSuspendId));
         this._bindWechatCallHangup(hangupButton, finishCall, () => callEnded);
         this._resumeOfflineAcceptedCall({
             options: callOptions, contact, greetingReady, history: chatMessages,

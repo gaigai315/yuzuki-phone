@@ -5398,6 +5398,37 @@ input:checked + .toggle-slider:before {
     color: rgba(255, 255, 255, 0.7) !important;
 }
 
+#phone-panel-content .phone-screen .phone-call-active-header-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+#phone-panel-content .phone-screen .phone-call-suspend-btn,
+#phone-panel-content .phone-screen .wechat-call-suspend {
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: #fff !important;
+    cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .phone-call-suspend-btn i,
+#phone-panel-content .phone-screen .wechat-call-suspend i {
+    color: #fff !important;
+    font-size: 12px;
+}
+
+#phone-panel-content .phone-screen .wechat-call-suspend {
+    margin-right: 3px;
+}
+
 .phone-call-status-dot {
     width: 6px;
     height: 6px;
@@ -10365,6 +10396,78 @@ input:checked + .toggle-slider:before {
 
 #phone-floating-entry-root .phone-floating-entry-button[hidden] {
     display: none !important;
+}
+
+/* 通话挂起入口：收起通话后固定在手机右侧，三种通话使用不同颜色和图标。 */
+#phone-call-suspend-root {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+}
+
+#phone-call-suspend-root .phone-call-suspend-button {
+    position: fixed;
+    top: 42%;
+    right: 0;
+    width: 44px;
+    height: 54px;
+    padding: 0;
+    border: 0;
+    border-radius: 27px 0 0 27px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff !important;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28);
+    pointer-events: auto;
+    cursor: pointer;
+    transform: translateX(2px);
+    transition: transform 160ms ease, filter 160ms ease;
+}
+
+#phone-call-suspend-root .phone-call-suspend-button:hover,
+#phone-call-suspend-root .phone-call-suspend-button:focus-visible {
+    transform: translateX(0);
+    filter: brightness(1.08);
+}
+
+#phone-call-suspend-root .phone-call-suspend-button i {
+    color: #fff !important;
+    font-size: 19px;
+}
+
+#phone-call-suspend-root .phone-call-suspend-button[hidden] {
+    display: none !important;
+}
+
+#phone-call-suspend-root .phone-call-suspend-voice {
+    background: linear-gradient(160deg, #4f72ff, #3049bf);
+}
+
+#phone-call-suspend-root .phone-call-suspend-video {
+    background: linear-gradient(160deg, #b25cff, #7630b9);
+}
+
+#phone-call-suspend-root .phone-call-suspend-phone {
+    background: linear-gradient(160deg, #22b874, #087b51);
+}
+
+#phone-call-suspend-root .phone-call-suspend-pulse {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fff;
+    opacity: 0.9;
+    animation: phone-call-suspend-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes phone-call-suspend-pulse {
+    0%, 100% { transform: scale(0.75); opacity: 0.45; }
+    50% { transform: scale(1.15); opacity: 1; }
 }
 
 #phone-floating-entry-root .phone-floating-entry-button:hover,

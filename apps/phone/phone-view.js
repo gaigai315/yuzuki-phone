@@ -19,6 +19,7 @@ import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 import { readPhoneContextLimit } from '../../config/context-settings.js';
 import { PHONE_CONFIG } from '../../config/apps.js';
 import { formatWechatChatListTime } from '../wechat/chat-list-time.js';
+import { getCallSuspendManager } from '../../phone/call-suspend-manager.js';
 
 export class PhoneCallView {
     constructor(app) {
@@ -2286,7 +2287,12 @@ export class PhoneCallView {
                             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div class="phone-call-active-timer" id="phone-call-timer">00:00</div>
+                    <div class="phone-call-active-header-tools">
+                        <button type="button" class="phone-call-suspend-btn" id="phone-call-suspend" aria-label="挂起通话" title="挂起通话">
+                            <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
+                        </button>
+                        <div class="phone-call-active-timer" id="phone-call-timer">00:00</div>
+                    </div>
                 </div>
 
                 <div class="phone-call-active-avatar-area">
@@ -2643,12 +2649,41 @@ export class PhoneCallView {
         document.getElementById('phone-call-regen')?.addEventListener('click', regenerate);
         setCallStatus('green');
 
+        const phoneSuspendManager = getCallSuspendManager();
+        const phoneSuspendId = phoneSuspendManager.register({
+            id: `phone-call-${callerName}-${Date.now()}`,
+            type: 'phone',
+            viewId: 'phone-active',
+            phoneShell: this.app.phoneShell,
+            pause: () => {
+                if (this.callTimer) {
+                    clearInterval(this.callTimer);
+                    this.callTimer = null;
+                }
+                clearCallBatchTimer();
+                this.stopTTS();
+            },
+            resume: () => {
+                if (this.currentView !== 'active' || this.currentCaller !== callerName) return;
+                this.callTimer = setInterval(() => {
+                    this.callDuration++;
+                    const minutes = Math.floor(this.callDuration / 60).toString().padStart(2, '0');
+                    const seconds = (this.callDuration % 60).toString().padStart(2, '0');
+                    const timerDiv = document.getElementById('phone-call-timer');
+                    if (timerDiv) timerDiv.textContent = `${minutes}:${seconds}`;
+                }, 1000);
+                if (callPendingUserLines.length > 0) restartCallPendingTimerIfNeeded();
+            }
+        });
+        document.getElementById('phone-call-suspend')?.addEventListener('click', () => phoneSuspendManager.suspend(phoneSuspendId));
+
         // 挂断
         const hangupCall = (e) => {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
+            getCallSuspendManager().clear(phoneSuspendId);
             if (this.callTimer) {
                 clearInterval(this.callTimer);
                 this.callTimer = null;

@@ -167,8 +167,9 @@ const WECHAT_OFFLINE_INTEROP_PREFERENCE_SUFFIX = '-interop-preference';
 const WECHAT_MESSAGE_SOUND_URL = new URL('./assets/sounds/iphone-message-notification.mp3', ST_PHONE_BASE_URL).href;
 const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
-    date: '2026-12-04',
+    date: '2026-12-06',
     items: [
+        "【新增】微信语音通话、微信视频通话和手机通话支持挂起。挂起后暂停计时并收起通话页面，右侧显示对应类型的悬浮入口，点击即可继续通话。",
         "【新增】语音服务支持 ElevenLabs 官方 API。在「设置 → TTS」填写密钥后可拉取模型和账户音色，也可为微信联系人绑定专属音色。",
         "【新增】微信语音条、语音及视频通话和手机通话支持 [laughs]、[whispers] 等语气标签。显示对白时隐藏标签，合成时保留。",
         "【新增】微信个人资料和联系人资料支持填写角色负面词（UC）。NAI 正文生图匹配到 {{user}} 或 {{角色名}} 时，会将负面词带入对应人物，支持带权重的写法。",
