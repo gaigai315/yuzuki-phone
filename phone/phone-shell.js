@@ -248,7 +248,7 @@ export class PhoneShell {
                 '.wechat-forward-list', '.wechat-forward-preview', '.wechat-forward-record-body', '.wechat-file-text-input',
                 '.phone-story-image-preset',
                 '.home-dashboard', '.home-app-cluster-scroll', '.yzp-home-app-grid',
-                '.chat-messages', '#voice-chat-messages', '#video-chat-messages',
+                '.chat-messages', '#chat-input', '#voice-chat-messages', '#voice-chat-input', '#video-chat-messages', '#video-chat-input',
                 '.quick-reply-panel', '.quick-time-column', '.emoji-panel', '.emoji-scroll',
                 '.wechat-content', '.wechat-profile-edit-content', '.wechat-wallet-ledger-scroll', '.wechat-wallet-transfer-scroll', '.app-body', '.settings-app', '.app-name-custom-list', '.moments-list',
                 '.yzp-frame-color-picker-overlay', '.yzp-frame-color-picker-dialog', '.yzp-frame-color-picker-body',

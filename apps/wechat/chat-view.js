@@ -3051,6 +3051,7 @@ export class ChatView {
         if (!preserveDraft) {
             input.value = '';
             this.inputText = '';
+            this._syncChatInputHeight(input);
             this.activeQuote = null;
         }
 
@@ -3277,12 +3278,7 @@ renderChatRoom(chat) {
         const hasInputText = String(this.inputText || '').trim() !== '';
         const rightButtonIsMore = !isCurrentChatSending && !hasInputText;
         const safeChatId = this._escapeHtml(String(chat?.id || '').trim());
-        const inputAreaStyle = this.showQuickReplies
-            ? 'background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border-top: none !important;'
-            : 'background: rgba(255, 255, 255, 0.15) !important; backdrop-filter: blur(35px) saturate(200%) !important; -webkit-backdrop-filter: blur(35px) saturate(200%) !important; border-top: 0.5px solid rgba(0, 0, 0, 0.15) !important;';
-        const inputBarStyle = this.showQuickReplies
-            ? 'background: rgba(255, 255, 255, 0.15) !important; backdrop-filter: blur(35px) saturate(200%) !important; -webkit-backdrop-filter: blur(35px) saturate(200%) !important; border-top: 0.5px solid rgba(0, 0, 0, 0.15) !important;'
-            : 'background: transparent !important;';
+        const inputAreaClass = this.showQuickReplies ? 'chat-input-area has-quick-replies' : 'chat-input-area';
 
         return `
     <div class="chat-room" data-chat-id="${safeChatId}">
@@ -3291,7 +3287,7 @@ renderChatRoom(chat) {
                 </div>
 
                 <!-- 输入区 -->
-                <div class="chat-input-area" style="${inputAreaStyle}">
+                <div class="${inputAreaClass}">
                     <!-- 表情面板 -->
                     ${this.showEmoji ? this.renderEmojiPanel() : ''}
 
@@ -3305,7 +3301,7 @@ renderChatRoom(chat) {
                     ${this.activeQuote ? `<div class="active-quote-bar" style="padding: 2px 8px; background: rgba(0,0,0,0.05); font-size: 10px; color: #888; display: flex; justify-content: space-between; align-items: center; line-height: 1.2;"><div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">${this._escapeHtml(this.activeQuote.sender)}: ${this._escapeHtml(this.activeQuote.content.length > 20 ? this.activeQuote.content.substring(0, 20) + '...' : this.activeQuote.content)}</div><button id="cancel-quote-btn" style="background: none; border: none; color: #aaa; cursor: pointer; padding: 0 4px; font-size: 10px; line-height: 1;"><i class="fa-solid fa-xmark"></i></button></div>` : ''}
 
                     <!-- 输入行 -->
-                    <div class="chat-input-bar" style="display: flex; align-items: center; justify-content: space-between; ${inputBarStyle}">
+                    <div class="chat-input-bar" style="display: flex; align-items: center; justify-content: space-between;">
                         <div style="display: flex; align-items: center; gap: 0px;">
                             <button class="input-btn" id="quick-reply-btn" title="快捷回复">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -3320,9 +3316,11 @@ renderChatRoom(chat) {
                             </button>
                         </div>
                         <div class="chat-input-wrapper" style="flex: 1; margin: 0;">
-                            <input type="text" class="chat-input" id="chat-input"
-                                   style="background: rgba(255, 255, 255, 0.42) !important; border: 0.5px solid rgba(255, 255, 255, 0.58) !important; color: #111111 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;"
-                                   placeholder="${this._escapeHtml(this._getQuickReplyInputPlaceholder())}" value="${this._escapeHtml(this.inputText)}">
+                            <textarea class="chat-input" id="chat-input" rows="1"
+                                   spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+                                   data-ms-editor="false" data-gramm="false" data-enable-grammarly="false"
+                                   style="background: rgba(255, 255, 255, 0.42) !important; background-color: rgba(255, 255, 255, 0.42) !important; background-image: none !important; border: 0.5px solid rgba(255, 255, 255, 0.58) !important; color: #111111 !important; caret-color: #111111 !important; box-shadow: none !important; outline: none !important; filter: none !important; transition: none !important; appearance: none !important; -webkit-appearance: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; transform: translateZ(0) !important;"
+                                   placeholder="${this._escapeHtml(this._getQuickReplyInputPlaceholder())}">${this._escapeHtml(this.inputText)}</textarea>
                         </div>
                         <div style="display: flex; align-items: center; gap: 0px;">
                             <button class="input-btn" id="emoji-btn" title="表情">
@@ -4970,6 +4968,12 @@ renderChatRoom(chat) {
         return '<span class="wechat-call-speech-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
     }
 
+    _renderWechatCallDialogue(text, callType) {
+        const escaped = this._escapeHtml(text);
+        if (callType !== 'video') return escaped;
+        return escaped.replace(/（[^（）]*）/gu, action => `<em class="wechat-video-action">${action}</em>`);
+    }
+
     _renderWechatCallAiBubbleMarkup({
         text = '',
         bubbleId = '',
@@ -5001,7 +5005,7 @@ renderChatRoom(chat) {
                      style="max-width:100%; padding:${verticalPadding}px ${hasInnerThought ? 22 : basePaddingRight}px ${verticalPadding}px ${isVideo ? 12 : 10}px; background:rgba(255,255,255,0.85); color:#333; border-radius:${bubbleRadius}px; font-size:${fontSize}px; box-shadow:${shadow}; cursor:pointer; transition:all 0.3s; position:relative; box-sizing:border-box; word-break:break-word;">
                     ${parsed.hasTranslation
                         ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { hasInnerThought })
-                        : `${this._escapeHtml(parsed.originalText)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`}
+                        : `${this._renderWechatCallDialogue(parsed.originalText, callType)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`}
                 </div>
                 ${this._renderInnerThoughtPopup(parsed.innerThought)}
             </div>
@@ -5023,7 +5027,7 @@ renderChatRoom(chat) {
         bubble.style.paddingRight = `${hasInnerThought ? 22 : basePaddingRight}px`;
         bubble.innerHTML = parsed.hasTranslation
             ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { hasInnerThought })
-            : `${this._escapeHtml(parsed.originalText)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`;
+            : `${this._renderWechatCallDialogue(parsed.originalText, bubble.dataset.callType)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`;
 
         const wrapper = bubble.closest('.wechat-call-inner-os-wrapper');
         if (!wrapper) return;
@@ -10473,6 +10477,14 @@ renderChatRoom(chat) {
 
     }
 
+    _syncChatInputHeight(input) {
+        if (!input || input.tagName !== 'TEXTAREA') return;
+        input.style.setProperty('height', 'auto', 'important');
+        const nextHeight = Math.min(Math.max(input.scrollHeight, 36), 78);
+        input.style.setProperty('height', `${nextHeight}px`, 'important');
+        input.style.setProperty('overflow-y', input.scrollHeight > 78 ? 'auto' : 'hidden', 'important');
+    }
+
     bindEvents() {
         this._scheduleGroupWelcomeFlush();
         const currentView = this.getCurrentWechatView();
@@ -10480,6 +10492,7 @@ renderChatRoom(chat) {
         const sendBtn = currentView.querySelector('#send-btn');
         const query = (selector) => currentView.querySelector(selector);
         const queryAll = (selector) => currentView.querySelectorAll(selector);
+        this._syncChatInputHeight(input);
 
         if (this._isMessageSelectionActiveForCurrentChat()) {
             this._syncSelectedMessageIdsWithData(this.app.currentChat?.id);
@@ -10537,6 +10550,7 @@ renderChatRoom(chat) {
         // 📱 输入中：有字就打断等待；删空时若仍在 focus，保持安静等待 blur 再决定
         input?.addEventListener('input', (e) => {
             this.inputText = e.target.value;
+            this._syncChatInputHeight(e.target);
             if (this.activeQuickReplyKey !== 'time') {
                 currentView.querySelectorAll('.quick-reply-live-text').forEach(el => {
                     const text = String(e.target.value || '').trim();
@@ -11258,6 +11272,7 @@ renderChatRoom(chat) {
             });
             input.value = '';
             this.inputText = '';
+            this._syncChatInputHeight(input);
             this._collapseTransientInputPanels({ render: false });
             this._syncChatSendButton(input);
             this.activeQuote = null;  // 🔥 发送后清空引用
@@ -16206,7 +16221,7 @@ renderChatRoom(chat) {
         }
     }
 
-    // 🔥 显示视频通话界面（接通后）- 白色玻璃风格
+    // 微信视频通话接通后的画面
     showVideoCallInterface(contact, aiFirstMessage = '', callOptions = {}) {
         callOptions = this._captureOfflineCallOptions(contact.id, callOptions);
         const offlineVideoRecord = callOptions.offlineRecordId ? this._findOfflineCallRecord(contact.id, callOptions) : null;
@@ -16224,97 +16239,38 @@ renderChatRoom(chat) {
         const isGroupCall = contact?.type === 'group';
         const groupParticipants = this._getGroupChatParticipants(contact);
         const groupParticipantsStrip = isGroupCall ? this._renderGroupCallParticipantsStrip(contact) : '';
-        const callBgStyle = this._getWechatCallBackgroundStyle(contact, 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)');
-
+        const user = this.app.wechatData.getUserInfo();
         const html = `
         <div class="call-fullscreen">
-        <div class="wechat-app" style="${callBgStyle} height: 100%; display: flex; flex-direction: column; overflow: hidden;">
-            <div class="wechat-header" style="background: rgba(255,255,255,0.25); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.2);">
-                <div class="wechat-header-left">
-                    <!-- 隐藏的返回按钮，用于接管并拦截右滑手势，防止路由迷失直接退回桌面 -->
-                    <button class="wechat-back-btn" id="overlay-hidden-back" style="display:none;"></button>
-                </div>
-                <div class="wechat-header-title" style="color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2);">
-                    <span class="wechat-header-title-text">${contact.name}${isGroupCall ? '<span style="font-size:11px; margin-left:4px; opacity:0.88;">(群视频)</span>' : ''}<span class="status-dot dot-green" id="video-call-status-dot"></span></span>
-                </div>
-                <div class="wechat-header-right">
-                    <button type="button" id="video-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
-                        <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
-                    </button>
-                    <span id="video-timer" style="font-size: 13px; color: rgba(255,255,255,0.9);">00:00</span>
-                </div>
+        <div class="wechat-app wechat-video-stage">
+            <div class="wechat-video-backdrop" aria-hidden="true">
+                ${this.app.renderAvatar(contact.avatar, isGroupCall ? '👥' : '👤', contact.name)}
             </div>
-
-            <div class="wechat-content" style="background: transparent; display: flex; flex-direction: column; overflow: hidden; padding: 0;">
-
-                <!-- 顶部：视频画面区域 -->
-                <div style="height: 140px; background: rgba(255,255,255,0.15); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; position: relative; flex-shrink: 0; margin: 10px; border-radius: 16px;">
-                    <div style="text-align: center;">
-                        <div class="call-avatar-fix" style="
-                            width: 70px;
-                            height: 70px;
-                            border-radius: 50%;
-                            background: linear-gradient(135deg, #fff 0%, #f0f0f0 100%);
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            font-size: 35px;
-                            margin: 0 auto 8px;
-                            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
-                            overflow: hidden;
-                        ">
-                            ${this.app.renderAvatar(contact.avatar, '👤', contact.name)}
-                        </div>
-                        <div style="font-size: 14px; font-weight: 500; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2);">${contact.name}</div>
-                        ${groupParticipantsStrip}
-                    </div>
-
-                    <!-- 小窗口（自己） -->
-                    <div class="call-avatar-fix" style="
-                        position: absolute;
-                        top: 8px;
-                        right: 8px;
-                        width: 56px;
-                        height: 56px;
-                        background: rgba(255,255,255,0.9);
-                        border-radius: 50%;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        font-size: 24px;
-                        box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-                        overflow: hidden;
-                    ">
-                        ${this.app.renderAvatar(this.app.wechatData.getUserInfo().avatar, '😊', this.app.wechatData.getUserInfo().name)}
+            <button class="wechat-back-btn" id="overlay-hidden-back" style="display:none;"></button>
+            <div class="wechat-video-toolbar">
+                <div class="wechat-video-status">
+                    <span class="status-dot dot-green" id="video-call-status-dot"></span>
+                    <strong>${this._escapeHtml(contact.name)}${isGroupCall ? '（群视频）' : ''}</strong>
+                    <span id="video-timer">00:00</span>
+                </div>
+                <button type="button" id="video-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
+                    <i class="fa-solid fa-down-left-and-up-right-to-center" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="wechat-content wechat-video-content">
+                <div class="wechat-video-previews">
+                    ${groupParticipantsStrip}
+                    <div class="wechat-video-self" role="img" aria-label="我的视频画面">
+                        ${this.app.renderAvatar(user.avatar, '😊', user.name)}
                     </div>
                 </div>
-
-                <!-- 中间：聊天消息区域 -->
-                <div id="video-chat-messages" style="
-                    flex: 1;
-                    overflow-y: auto;
-                    padding: 10px 12px;
-                    background: rgba(255,255,255,0.22);
-                    margin: 0 10px;
-                    border-radius: 12px;
-                    border: 1px solid rgba(255,255,255,0.14);
-                    display: flex;
-                    flex-direction: column;
-                    gap: 8px;
-                    min-height: 0;
-                    contain: paint;
-                    transform: translateZ(0);
-                ">
-                    <div style="text-align: center; color: rgba(255,255,255,0.6); font-size: 11px; padding: 5px 0;">
-                        视频通话中可发送文字
-                    </div>
-                </div>
+                <div id="video-chat-messages"></div>
 
                 <div class="wechat-call-controls">
                     <button type="button" id="video-hangup-btn" class="wechat-call-hangup" aria-label="挂断">
                         <i class="fa-solid fa-phone" aria-hidden="true"></i>
                     </button>
-                    <input type="text" id="video-chat-input" placeholder="发送消息..." aria-label="通话消息">
+                    <textarea id="video-chat-input" rows="1" spellcheck="false" autocomplete="off" data-ms-editor="false" data-gramm="false" data-enable-grammarly="false" placeholder="发送消息..." aria-label="通话消息"></textarea>
                     <button type="button" id="video-send-btn" class="wechat-call-send" aria-label="发送消息">
                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                     </button>
@@ -16323,17 +16279,6 @@ renderChatRoom(chat) {
         </div>
         </div>
 
-        <style>
-            .call-avatar-fix img {
-                width: 100% !important;
-                height: 100% !important;
-                margin: 0 !important;
-                border-radius: 50% !important;
-            }
-            .call-avatar-fix div {
-                border-radius: 50% !important;
-            }
-        </style>
     `;
 
         this.app.phoneShell.setContent(html, 'wechat-call-overlay');
@@ -16363,6 +16308,16 @@ renderChatRoom(chat) {
         };
 
         const getVideoInput = () => document.getElementById('video-chat-input');
+        const adjustVideoInputHeight = () => {
+            const input = getVideoInput();
+            if (!input) return;
+            input.style.setProperty('height', 'auto', 'important');
+            const nextHeight = Math.min(Math.max(input.scrollHeight, 36), 78);
+            input.style.setProperty('height', `${nextHeight}px`, 'important');
+            input.style.setProperty('overflow-y', input.scrollHeight > 78 ? 'auto' : 'hidden', 'important');
+        };
+        getVideoInput()?.addEventListener('input', adjustVideoInputHeight);
+        adjustVideoInputHeight();
         const hardenVideoInputStyle = () => {
             const input = getVideoInput();
             if (!input?.style?.setProperty) return;
@@ -16543,8 +16498,15 @@ renderChatRoom(chat) {
                     this.bindCallBubbleClickEvents(messagesDiv);
                     await renderVideoAiLinesSequentially(msgLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
-                    await this._finishRenderingCallRound(messagesDiv, roundId);
-                    if (greetingHangup.ended) finishCall('character');
+                    if (greetingHangup.ended) {
+                        await this._finishRenderingCallRound(messagesDiv, roundId);
+                        finishCall('character');
+                    } else {
+                        messagesDiv.refreshCallReroll = () => this._showCallReroll(messagesDiv, chatMessages, roundId,
+                            discard => triggerVideoAI({ retryMessage: '请自然说出接通后的第一句话。', discard }));
+                        messagesDiv.refreshCallReroll();
+                        void this._finishRenderingCallRound(messagesDiv, roundId);
+                    }
                 })();
             }
         }
@@ -16556,8 +16518,9 @@ renderChatRoom(chat) {
         }, undefined, initialElapsedSeconds);
         this._wechatCallTimer = videoTimer;
 
-        const triggerVideoAI = async ({ allowOffline = false } = {}) => {
-            if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent() || isVideoSending || videoPendingUserLines.length === 0) return;
+        const triggerVideoAI = async ({ allowOffline = false, retryMessage, discard } = {}) => {
+            if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent() || isVideoSending || (videoPendingUserLines.length === 0 && retryMessage === undefined)) return;
+            if (discard && videoPendingUserLines.length) return;
 
             if (!allowOffline && !this.isOnlineMode()) {
                 this.app.phoneShell.showNotification('离线模式', '请在设置中开启在线模式', '⚠️');
@@ -16569,11 +16532,13 @@ renderChatRoom(chat) {
             const messagesDiv = getVideoMessages();
             if (!messagesDiv) return;
 
+            discard?.();
+            messagesDiv.querySelector?.('.phone-call-reroll')?.remove();
             isVideoSending = true;
             clearVideoBatchTimer();
             setVideoCallStatus('red');
 
-            const messageToSend = videoPendingUserLines.join('\n');
+            const messageToSend = retryMessage ?? videoPendingUserLines.join('\n');
             videoPendingUserLines = [];
 
             try {
@@ -16586,7 +16551,7 @@ renderChatRoom(chat) {
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-                const aiReply = await this.sendCallMessageToAI(messageToSend, contact.name, chatMessages, 'video', {
+                const aiReply = await this.sendCallMessageToAI(messageToSend, contact.name, chatMessages.filter(m => !m.isDeleted), 'video', {
                     initiator: videoInitiator
                 });
                 document.getElementById('video-typing-indicator')?.remove();
@@ -16606,8 +16571,15 @@ renderChatRoom(chat) {
                 await renderVideoAiLinesSequentially(renderLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
 
-                await this._finishRenderingCallRound(messagesDiv, roundId);
-                if (hangupReply.ended) finishCall('character');
+                if (hangupReply.ended) {
+                    await this._finishRenderingCallRound(messagesDiv, roundId);
+                    finishCall('character');
+                } else {
+                    messagesDiv.refreshCallReroll = () => this._showCallReroll(messagesDiv, chatMessages, roundId,
+                        discard => triggerVideoAI({ retryMessage: messageToSend, discard }));
+                    messagesDiv.refreshCallReroll();
+                    void this._finishRenderingCallRound(messagesDiv, roundId);
+                }
             } catch (error) {
                 console.error('❌ 视频通话消息发送失败:', error);
                 document.getElementById('video-typing-indicator')?.remove();
@@ -16641,7 +16613,9 @@ renderChatRoom(chat) {
 
                 chatMessages.push({ from: 'me', text: text });
                 videoPendingUserLines.push(text);
+                messagesDiv.querySelector?.('.phone-call-reroll')?.remove();
                 input.value = '';
+                adjustVideoInputHeight();
 
                 if (document.activeElement === input) {
                     // 输入框有竖线（仍在编辑）时，只等待，不立刻触发AI
@@ -16717,7 +16691,7 @@ renderChatRoom(chat) {
         });
         videoSendBtn?.addEventListener('click', executeVideoSend);
         videoInput?.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 sendMessage();
             }
@@ -17695,71 +17669,29 @@ ${callTranscript}`;
 
         const html = `
         <div class="call-fullscreen">
-        <div class="wechat-app" style="${callBgStyle} height: 100%; display: flex; flex-direction: column; overflow: hidden;">
-            <div class="wechat-header" style="background: rgba(255,255,255,0.4); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.3); flex-shrink: 0;">
-                <div class="wechat-header-left">
-                    <!-- 隐藏的返回按钮，用于接管并拦截右滑手势，防止路由迷失直接退回桌面 -->
-                    <button class="wechat-back-btn" id="overlay-hidden-back" style="display:none;"></button>
-                </div>
-                <div class="wechat-header-title" style="color: #333;">
-                    <span class="wechat-header-title-text">${contact.name}${isGroupCall ? '<span style="font-size:11px; margin-left:4px; opacity:0.78;">(群语音)</span>' : ''}<span class="status-dot dot-green" id="voice-call-status-dot"></span></span>
-                </div>
-                <div class="wechat-header-right">
-                    <button type="button" id="voice-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
-                        <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
-                    </button>
-                    <span id="call-timer" style="font-size: 13px; color: #666;">00:00</span>
-                </div>
+        <div class="wechat-app wechat-voice-stage" style="${callBgStyle}">
+            <button class="wechat-back-btn" id="overlay-hidden-back" style="display:none;"></button>
+            <div class="wechat-voice-toolbar">
+                <span class="wechat-voice-status"><span class="status-dot dot-green" id="voice-call-status-dot"></span><span id="wechat-voice-state">通话中</span></span>
+                <button type="button" id="voice-suspend-btn" class="wechat-call-suspend" aria-label="挂起通话" title="挂起通话">
+                    <i class="fa-solid fa-down-left-and-up-right-to-center" aria-hidden="true"></i>
+                </button>
             </div>
-
-            <div class="wechat-content" style="background: transparent; display: flex; flex-direction: column; flex: 1; overflow: hidden; padding: 0; min-height: 0;">
-
-                <!-- 顶部：头像区域 -->
-                <div style="padding: 8px; text-align: center; flex-shrink: 0;">
-                    <div class="call-avatar-fix wechat-call-speaking-avatar" style="
-                        width: 40px;
-                        height: 40px;
-                        border-radius: 50%;
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        margin: 0 auto;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        font-size: 20px;
-                        box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.5);
-                        transition: box-shadow 70ms linear;
-                        overflow: hidden;
-                    ">
-                        ${this.app.renderAvatar(contact.avatar, '👤', contact.name)}
+            <div class="wechat-content wechat-voice-content">
+                <div class="wechat-voice-profile">
+                    <div class="wechat-call-speaking-avatar">
+                        ${this.app.renderAvatar(contact.avatar, isGroupCall ? '👥' : '👤', contact.name)}
                     </div>
-                    <div style="font-size: 9px; color: rgba(0,0,0,0.5); margin-top: 3px;">${isGroupCall ? '群语音通话中' : '语音通话中'}</div>
+                    <strong>${this._escapeHtml(contact.name)}</strong>
+                    <span id="call-timer">00:00</span>
                     ${groupParticipantsStrip}
                 </div>
-
-                <!-- 中间：聊天消息区域 -->
-                <div id="voice-chat-messages" style="
-                    flex: 1;
-                    overflow-y: auto;
-                    padding: 8px;
-                    background: rgba(255,255,255,0.3);
-                    backdrop-filter: blur(10px);
-                    margin: 0 8px;
-                    border-radius: 10px;
-                    display: flex;
-                    flex-direction: column;
-                    gap: 6px;
-                    min-height: 0;
-                ">
-                    <div style="text-align: center; color: rgba(0,0,0,0.4); font-size: 10px; padding: 3px 0;">
-                        通话中可发送文字
-                    </div>
-                </div>
-
+                <div id="voice-chat-messages"></div>
                 <div class="wechat-call-controls">
                     <button type="button" id="voice-hangup-btn" class="wechat-call-hangup" aria-label="挂断">
                         <i class="fa-solid fa-phone" aria-hidden="true"></i>
                     </button>
-                    <input type="text" id="voice-chat-input" placeholder="发送消息..." aria-label="通话消息">
+                    <textarea id="voice-chat-input" rows="1" spellcheck="false" autocomplete="off" data-ms-editor="false" data-gramm="false" data-enable-grammarly="false" placeholder="语音通话中发文字…" aria-label="通话消息"></textarea>
                     <button type="button" id="voice-send-btn" class="wechat-call-send" aria-label="发送消息">
                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                     </button>
@@ -17768,17 +17700,6 @@ ${callTranscript}`;
         </div>
         </div>
 
-        <style>
-            .call-avatar-fix img {
-                width: 100% !important;
-                height: 100% !important;
-                margin: 0 !important;
-                border-radius: 50% !important;
-            }
-            .call-avatar-fix div {
-                border-radius: 50% !important;
-            }
-        </style>
     `;
 
         this.app.phoneShell.setContent(html, 'wechat-call-overlay');
@@ -17808,6 +17729,16 @@ ${callTranscript}`;
         };
 
         const getVoiceInput = () => document.getElementById('voice-chat-input');
+        const adjustVoiceInputHeight = () => {
+            const input = getVoiceInput();
+            if (!input) return;
+            input.style.setProperty('height', 'auto', 'important');
+            const nextHeight = Math.min(Math.max(input.scrollHeight, 36), 78);
+            input.style.setProperty('height', `${nextHeight}px`, 'important');
+            input.style.setProperty('overflow-y', input.scrollHeight > 78 ? 'auto' : 'hidden', 'important');
+        };
+        getVoiceInput()?.addEventListener('input', adjustVoiceInputHeight);
+        adjustVoiceInputHeight();
         const hardenVoiceInputStyle = () => {
             const input = getVoiceInput();
             if (!input?.style?.setProperty) return;
@@ -17871,6 +17802,8 @@ ${callTranscript}`;
         const finishCall = (endedBy) => {
             if (callEnded || !callMessagesElement?.isConnected) return;
             callEnded = true;
+            const stateLabel = document.getElementById('wechat-voice-state');
+            if (stateLabel) stateLabel.textContent = '已挂断';
             globalThis?.window?.VirtualPhone?.callSuspendManager?.clear?.();
             this.stopWechatCallTTS();
             clearInterval(callTimer);
@@ -18001,14 +17934,22 @@ ${callTranscript}`;
                     this.bindCallBubbleClickEvents(messagesDiv);
                     await renderVoiceAiLinesSequentially(msgLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
-                    await this._finishRenderingCallRound(messagesDiv, roundId);
-                    if (greetingHangup.ended) finishCall('character');
+                    if (greetingHangup.ended) {
+                        await this._finishRenderingCallRound(messagesDiv, roundId);
+                        finishCall('character');
+                    } else {
+                        messagesDiv.refreshCallReroll = () => this._showCallReroll(messagesDiv, chatMessages, roundId,
+                            discard => triggerVoiceAI({ retryMessage: '请自然说出接通后的第一句话。', discard }));
+                        messagesDiv.refreshCallReroll();
+                        void this._finishRenderingCallRound(messagesDiv, roundId);
+                    }
                 })();
             }
         }
 
-        const triggerVoiceAI = async ({ allowOffline = false } = {}) => {
-            if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent() || isVoiceSending || voicePendingUserLines.length === 0) return;
+        const triggerVoiceAI = async ({ allowOffline = false, retryMessage, discard } = {}) => {
+            if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent() || isVoiceSending || (voicePendingUserLines.length === 0 && retryMessage === undefined)) return;
+            if (discard && voicePendingUserLines.length) return;
 
             if (!allowOffline && !this.isOnlineMode()) {
                 this.app.phoneShell.showNotification('离线模式', '请在设置中开启在线模式', '⚠️');
@@ -18020,11 +17961,13 @@ ${callTranscript}`;
             const messagesDiv = getVoiceMessages();
             if (!messagesDiv) return;
 
+            discard?.();
+            messagesDiv.querySelector?.('.phone-call-reroll')?.remove();
             isVoiceSending = true;
             clearVoiceBatchTimer();
             setVoiceCallStatus('red');
 
-            const messageToSend = voicePendingUserLines.join('\n');
+            const messageToSend = retryMessage ?? voicePendingUserLines.join('\n');
             voicePendingUserLines = [];
 
             try {
@@ -18037,7 +17980,7 @@ ${callTranscript}`;
                 messagesDiv.insertAdjacentHTML('beforeend', typingHtml);
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-                const aiReply = await this.sendCallMessageToAI(messageToSend, contact.name, chatMessages, 'voice');
+                const aiReply = await this.sendCallMessageToAI(messageToSend, contact.name, chatMessages.filter(m => !m.isDeleted), 'voice');
                 document.getElementById('voice-typing-indicator')?.remove();
 
                 if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
@@ -18055,8 +17998,15 @@ ${callTranscript}`;
                 await renderVoiceAiLinesSequentially(renderLines, roundId);
                     if (callEnded || !callMessagesElement?.isConnected || !isCallSourceCurrent()) return;
 
-                await this._finishRenderingCallRound(messagesDiv, roundId);
-                if (hangupReply.ended) finishCall('character');
+                if (hangupReply.ended) {
+                    await this._finishRenderingCallRound(messagesDiv, roundId);
+                    finishCall('character');
+                } else {
+                    messagesDiv.refreshCallReroll = () => this._showCallReroll(messagesDiv, chatMessages, roundId,
+                        discard => triggerVoiceAI({ retryMessage: messageToSend, discard }));
+                    messagesDiv.refreshCallReroll();
+                    void this._finishRenderingCallRound(messagesDiv, roundId);
+                }
             } catch (error) {
                 console.error('❌ 语音通话消息发送失败:', error);
                 document.getElementById('voice-typing-indicator')?.remove();
@@ -18090,7 +18040,9 @@ ${callTranscript}`;
 
                 chatMessages.push({ from: 'me', text: text });
                 voicePendingUserLines.push(text);
+                messagesDiv.querySelector?.('.phone-call-reroll')?.remove();
                 input.value = '';
+                adjustVoiceInputHeight();
 
                 if (document.activeElement === input) {
                     clearVoiceBatchTimer();
@@ -18165,7 +18117,7 @@ ${callTranscript}`;
         });
         voiceSendBtn?.addEventListener('click', executeVoiceSend);
         voiceInput?.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 sendMessage();
             }
@@ -19925,6 +19877,46 @@ ${callTranscript}`;
     }
 
     // 停止微信通话的TTS播放
+    _discardCallBubbleAudio(bubble) {
+        if (!bubble?.id) return;
+        const clip = callAudioByLine.get(bubble.id);
+        if (this.currentTtsRound?.id === bubble.dataset.roundId ||
+            (this.currentPlayingCallMsgId && clip?.ids.includes(this.currentPlayingCallMsgId))) {
+            this.stopWechatCallTTS();
+        }
+        if (clip) {
+            for (const id of clip.ids) {
+                if (callAudioByLine.get(id) === clip) callAudioByLine.delete(id);
+            }
+            URL.revokeObjectURL(clip.url);
+        }
+    }
+
+    _showCallReroll(messages, history, roundId, retry) {
+        messages.querySelector?.('.phone-call-reroll')?.remove();
+        const bubbles = Array.from(messages.querySelectorAll('.wechat-call-ai-bubble'))
+            .filter(b => b.dataset.roundId === roundId && !history[b.dataset.msgIdx]?.isDeleted);
+        const last = bubbles.at(-1);
+        if (!last || history.slice(Number(last.dataset.msgIdx) + 1).some(m => !m.isDeleted)) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'phone-call-reroll';
+        button.textContent = '↻ 重调频';
+        button.title = '重新生成这一轮回复';
+        button.onclick = event => {
+            event.stopPropagation();
+            retry(() => {
+                for (const bubble of bubbles) {
+                    history[bubble.dataset.msgIdx].isDeleted = true;
+                    this._discardCallBubbleAudio(bubble);
+                    bubble.closest('.call-msg-row').remove();
+                }
+            });
+        };
+        last.append(button);
+        messages.scrollTop = messages.scrollHeight;
+    }
+
     stopWechatCallTTS() {
         this.currentTtsRound = null; // 打断任何正在进行的队列
         this._callSpeechRequest?.abort();
@@ -20114,7 +20106,11 @@ ${callTranscript}`;
                 }
                 return;
             }
-            await this._playCallRound(messagesDiv, bubble.dataset.roundId, false, bubble);
+            const first = Array.from(messagesDiv.querySelectorAll('.wechat-call-ai-bubble')).find(item =>
+                item.dataset.roundId === bubble.dataset.roundId &&
+                item.closest('.call-msg-row')?.style.display !== 'none' &&
+                this._resolveCallTTSContent(item.dataset.text, item.dataset.callType));
+            await this._playCallRound(messagesDiv, bubble.dataset.roundId, false, first === bubble ? null : bubble);
         });
     }
 
@@ -20182,6 +20178,8 @@ ${callTranscript}`;
                         // 隐藏气泡并打上删除标记
                         bubbleEl.closest('.call-msg-row').style.display = 'none';
                         chatMessages[index].isDeleted = true;
+                        this._discardCallBubbleAudio(bubbleEl);
+                        messagesDiv.refreshCallReroll?.();
                     } else if (action === 'edit') {
                         const message = chatMessages[index];
                         if (!message) return;
@@ -20218,6 +20216,7 @@ ${callTranscript}`;
                                         bubbleEl.textContent = newText;
                                     }
                                 }
+                                messagesDiv.refreshCallReroll?.();
                             }
                         });
                     }
@@ -20236,7 +20235,7 @@ ${callTranscript}`;
         };
 
         const handleStart = (e) => {
-            if (e.target.closest?.('.wechat-call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (e.target.closest?.('.phone-call-reroll, .wechat-call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
             const bubble = e.target.closest('.call-msg-bubble');
             if (!bubble || bubble.dataset.isEditing === "true") return;
             touchStartTarget = bubble;

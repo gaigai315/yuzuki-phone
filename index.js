@@ -11361,9 +11361,65 @@ if (window.GGP_Loaded) {
                     max-height: none !important;
                     margin: 0 !important;
                     padding-top: 0 !important;
+                    background: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                    isolation: isolate !important;
                     overflow: hidden !important;
-                    contain: layout paint !important;
+                    contain: none !important;
                     transform: none !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area::before {
+                    content: '' !important;
+                    position: absolute !important;
+                    inset: 0 !important;
+                    z-index: 0 !important;
+                    pointer-events: none !important;
+                    background: rgba(255, 255, 255, 0.15) !important;
+                    backdrop-filter: blur(35px) saturate(200%) !important;
+                    -webkit-backdrop-filter: blur(35px) saturate(200%) !important;
+                    transform: translateZ(0) !important;
+                    -webkit-transform: translateZ(0) !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area > * {
+                    position: relative !important;
+                    z-index: 1 !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area.has-quick-replies {
+                    border-top: none !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area.has-quick-replies::before {
+                    display: none !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area.has-quick-replies .chat-input-bar.chat-input-bar {
+                    position: relative !important;
+                    isolation: isolate !important;
+                    overflow: hidden !important;
+                    border-top: 0.5px solid rgba(0, 0, 0, 0.15) !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area.has-quick-replies .chat-input-bar.chat-input-bar::before {
+                    content: '' !important;
+                    position: absolute !important;
+                    inset: 0 !important;
+                    z-index: 0 !important;
+                    pointer-events: none !important;
+                    background: rgba(255, 255, 255, 0.15) !important;
+                    backdrop-filter: blur(35px) saturate(200%) !important;
+                    -webkit-backdrop-filter: blur(35px) saturate(200%) !important;
+                    transform: translateZ(0) !important;
+                    -webkit-transform: translateZ(0) !important;
+                }
+
+                #phone-panel-content .phone-screen .wechat-app .chat-input-area.chat-input-area.has-quick-replies .chat-input-bar.chat-input-bar > * {
+                    position: relative !important;
+                    z-index: 1 !important;
                 }
 
                 #phone-panel-content .phone-screen .wechat-app .quick-reply-panel,
@@ -11436,24 +11492,22 @@ if (window.GGP_Loaded) {
                     overflow: visible !important;
                 }
 
-                #phone-panel-content .phone-screen .wechat-app input.chat-input.chat-input {
+                #phone-panel-content .phone-screen .wechat-app :is(input, textarea).chat-input.chat-input {
                     appearance: none !important;
                     -webkit-appearance: none !important;
                     display: block !important;
                     width: 100% !important;
                     min-width: 0 !important;
                     max-width: none !important;
-                    height: 32px !important;
-                    min-height: 32px !important;
-                    max-height: 32px !important;
                     margin: 0 !important;
-                    padding: 6px 10px !important;
-                    position: static !important;
-                    transform: none !important;
+                    padding: 8px 10px !important;
+                    position: relative !important;
+                    transform: translateZ(0) !important;
+                    -webkit-transform: translateZ(0) !important;
                     border-radius: 8px !important;
                     box-shadow: none !important;
                     font: inherit !important;
-                    line-height: 19px !important;
+                    line-height: 1.45 !important;
                 }
 
                 #phone-panel-content .phone-screen .wechat-app button.input-btn.input-btn {

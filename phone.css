@@ -4386,7 +4386,7 @@ input:checked + .toggle-slider:before {
     gap: 13px !important;
     box-sizing: border-box !important;
     padding: 14px !important;
-    overflow-y: auto !important;
+    overflow-y: hidden !important;
     overflow-x: hidden !important;
     touch-action: pan-y !important;
     overscroll-behavior: contain !important;
@@ -8209,7 +8209,7 @@ input:checked + .toggle-slider:before {
 
 #phone-panel-content .wechat-app :is(
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]),
-    textarea,
+    textarea:not(.chat-input):not(#chat-input):not(#video-chat-input):not(#voice-chat-input),
     select,
     select option,
     #save-user-profile
@@ -8224,7 +8224,7 @@ input:checked + .toggle-slider:before {
 
 /* 2. 拯救所有表单控件 (对抗主题对裸标签 input, textarea, select 的 !important 劫持) */
 #phone-panel-content input:not(.diary-app *):not(.phone-secret-input):not(.phone-worldbook-search-input):not(.honey-app *):not(.wangxiang-app *):not(.wechat-app .chat-input):not([type="checkbox"]):not([type="range"]):not([type="color"]):not(#honey-chat-input):not(#video-chat-input):not(#voice-chat-input):not(#phone-call-input),
-#phone-panel-content textarea:not(.diary-app *):not(.honey-app *):not(.wangxiang-app *) {
+#phone-panel-content textarea:not(.diary-app *):not(.honey-app *):not(.wangxiang-app *):not(.wechat-app .chat-input):not(#chat-input):not(#video-chat-input):not(#voice-chat-input):not(#phone-call-input) {
     background: var(--phone-form-background, #ffffff) !important;
     background-image: none !important;
     box-shadow: none !important;
@@ -10410,63 +10410,95 @@ input:checked + .toggle-slider:before {
     position: absolute;
     top: 42%;
     right: 0;
-    width: 44px;
-    height: 54px;
-    padding: 0;
-    border: 0;
-    border-radius: 27px 0 0 27px;
+    width: auto;
+    min-width: 86px;
+    height: 42px;
+    box-sizing: border-box;
+    padding: 4px 9px 4px 6px;
+    border: 1px solid #ffffffe0;
+    border-right: 0;
+    border-radius: 24px 0 0 24px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    color: #fff !important;
-    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28);
+    gap: 7px;
+    background: rgba(255, 255, 255, .76) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(125%);
+    backdrop-filter: blur(16px) saturate(125%);
+    box-shadow: 0 2px 8px #28364a24;
+    color: #243143 !important;
     pointer-events: auto !important;
     touch-action: manipulation;
     cursor: pointer;
-    transition: filter 160ms ease;
 }
+#phone-call-suspend-root .phone-call-suspend-voice { --call-accent: #278463; }
+#phone-call-suspend-root .phone-call-suspend-video { --call-accent: #167f82; }
+#phone-call-suspend-root .phone-call-suspend-phone { --call-accent: #477bb8; }
 
-#phone-call-suspend-root .phone-call-suspend-button:hover,
-#phone-call-suspend-root .phone-call-suspend-button:focus-visible {
-    filter: brightness(1.08);
+#phone-call-suspend-root .phone-call-suspend-portrait {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    flex: none;
 }
-
-#phone-call-suspend-root .phone-call-suspend-button i {
-    color: #fff !important;
-    font-size: 19px;
-}
-
-#phone-call-suspend-root .phone-call-suspend-button[hidden] {
-    display: none !important;
-}
-
-#phone-call-suspend-root .phone-call-suspend-voice {
-    background: linear-gradient(160deg, #4f72ff, #3049bf);
-}
-
-#phone-call-suspend-root .phone-call-suspend-video {
-    background: linear-gradient(160deg, #b25cff, #7630b9);
-}
-
-#phone-call-suspend-root .phone-call-suspend-phone {
-    background: linear-gradient(160deg, #22b874, #087b51);
-}
-
-#phone-call-suspend-root .phone-call-suspend-pulse {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    width: 7px;
-    height: 7px;
+#phone-call-suspend-root .phone-call-suspend-avatar {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
     border-radius: 50%;
-    background: #fff;
-    opacity: 0.9;
-    animation: phone-call-suspend-pulse 1.8s ease-in-out infinite;
+    overflow: hidden;
+    border: 1.5px solid var(--call-accent);
+    background: #505a6b;
+    font-size: 14px;
 }
-
-@keyframes phone-call-suspend-pulse {
-    0%, 100% { transform: scale(0.75); opacity: 0.45; }
-    50% { transform: scale(1.15); opacity: 1; }
+#phone-call-suspend-root .phone-call-suspend-avatar img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover;
+}
+#phone-call-suspend-root .phone-call-suspend-portrait > i {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    display: grid;
+    place-items: center;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #f6f9fc;
+    color: var(--call-accent) !important;
+    -webkit-text-fill-color: var(--call-accent) !important;
+    font-size: 7px;
+}
+#phone-call-suspend-root .phone-call-suspend-details {
+    display: grid;
+    gap: 2px;
+    text-align: left;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+#phone-call-suspend-root .phone-call-suspend-details strong {
+    font-size: 12px;
+    line-height: 14px;
+    color: #243143 !important;
+    -webkit-text-fill-color: #243143 !important;
+}
+#phone-call-suspend-root .phone-call-suspend-details small {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    line-height: 12px;
+    color: #475566 !important;
+    -webkit-text-fill-color: #475566 !important;
+}
+#phone-call-suspend-root .phone-call-suspend-details small::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--call-accent);
 }
 
 #phone-floating-entry-root .phone-floating-entry-button:hover,
@@ -10835,4 +10867,361 @@ input:checked + .toggle-slider:before {
 #phone-panel-content .wechat-app .wechat-group-invitation-action.is-accept {
     border-color: #07c160;
     background: rgba(7,193,96,.18);
+}
+
+/* 接通后的视频画面 */
+#phone-panel-content .phone-screen .wechat-video-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    isolation: isolate;
+    overflow: hidden;
+    background: #211d29 !important;
+}
+#phone-panel-content .phone-screen .wechat-video-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    font-size: 64px;
+}
+#phone-panel-content .phone-screen .wechat-video-backdrop img {
+    object-position: center 36%;
+}
+#phone-panel-content .phone-screen .wechat-video-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #110e2266, transparent 32%, #100c1b33 56%, #100c1bc9);
+}
+#phone-panel-content .phone-screen .wechat-video-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 36px 14px 6px;
+}
+#phone-panel-content .phone-screen .wechat-video-status,
+#phone-panel-content .phone-screen .wechat-video-toolbar > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid #ffffff38;
+    border-radius: 99px;
+    background: #17131fbd !important;
+    color: white !important;
+    -webkit-text-fill-color: white;
+}
+#phone-panel-content .phone-screen .wechat-video-status {
+    min-width: 0;
+    padding: 5px 10px;
+    font-size: 13px;
+    line-height: 18px;
+}
+#phone-panel-content .phone-screen .wechat-video-status strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#phone-panel-content .phone-screen .wechat-video-status .status-dot {
+    position: static;
+    margin: 0;
+    transform: none;
+    flex-shrink: 0;
+}
+#phone-panel-content .phone-screen .wechat-video-status #video-timer {
+    border-left: 1px solid #ffffff42;
+    padding-left: 7px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+#phone-panel-content .phone-screen .wechat-video-toolbar > button {
+    margin: 0;
+    flex: 0 0 32px;
+    height: 32px;
+}
+#phone-panel-content .phone-screen .wechat-video-stage > .wechat-content.wechat-video-content {
+    background: transparent !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+#phone-panel-content .phone-screen .wechat-video-previews {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 25%;
+    margin: 4px 14px;
+}
+#phone-panel-content .phone-screen .wechat-video-self {
+    width: clamp(54px, 23%, 94px);
+    aspect-ratio: 3 / 4;
+    max-height: 100%;
+    margin-left: auto;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 15px;
+    border: 1px solid #ffffff69;
+    box-shadow: 0 3px 12px #0005;
+}
+#phone-panel-content .phone-screen .wechat-video-content #video-chat-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 14px;
+}
+#phone-panel-content .phone-screen .wechat-video-content #video-chat-messages > * {
+    flex: none;
+}
+#phone-panel-content .phone-screen .wechat-video-content #video-chat-messages > :first-child {
+    margin-top: auto;
+}
+#phone-panel-content .phone-screen .wechat-video-content #video-chat-messages :is(.wechat-call-ai-bubble, .wechat-call-typing-bubble) {
+    background: rgba(23, 19, 34, .82) !important;
+    border: 1px solid #ffffff30 !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    line-height: 1.5;
+    border-radius: 14px 14px 14px 4px !important;
+}
+#phone-panel-content .phone-screen .wechat-video-content #video-chat-messages .wechat-video-action {
+    color: #ead2aa !important;
+    -webkit-text-fill-color: #ead2aa !important;
+}
+
+#phone-panel-content .phone-screen :is(.wechat-call-ai-bubble, .phone-call-message-ai):has(> .phone-call-reroll) {
+    position: relative;
+    margin-bottom: 12px;
+    min-width: 62px;
+    overflow: visible;
+}
+#phone-panel-content .phone-screen button.phone-call-reroll {
+    position: absolute;
+    right: 5px;
+    bottom: -10px;
+    z-index: 1;
+    padding: 1px 7px;
+    border: 1px solid #938781;
+    border-radius: 12px;
+    background: #343039 !important;
+    color: #f6dbb4 !important;
+    -webkit-text-fill-color: #f6dbb4 !important;
+    font: inherit;
+    font-size: 10px;
+    line-height: 16px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* 微信语音接通后的角色头像、通话状态和对话区 */
+#phone-panel-content .phone-screen .wechat-voice-stage {
+    display: flex;
+    flex-direction: column;
+    container-type: size;
+    overflow: hidden;
+}
+#phone-panel-content .phone-screen .wechat-voice-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 36px 16px 0;
+}
+#phone-panel-content .phone-screen .wechat-voice-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: #211f2c99;
+    color: white;
+    -webkit-text-fill-color: white;
+    font-size: 12px;
+}
+#phone-panel-content .phone-screen .wechat-voice-status .status-dot {
+    position: static;
+    transform: none;
+    margin: 0;
+}
+#phone-panel-content .phone-screen .wechat-voice-toolbar .wechat-call-suspend {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    border: 1px solid #ffffff45;
+    background: #211f2ca8 !important;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage > .wechat-content.wechat-voice-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden !important;
+    background: transparent !important;
+}
+#phone-panel-content .phone-screen .wechat-voice-profile {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 10px 12px 8px;
+}
+#phone-panel-content .phone-screen .wechat-voice-profile .wechat-call-speaking-avatar {
+    width: clamp(42px, 11cqh, 80px);
+    aspect-ratio: 1;
+    border: 2px solid #ffffff91;
+    border-radius: 50%;
+    background: #87879a;
+    outline: 1px solid #ffffff38;
+    outline-offset: 7px;
+    overflow: hidden;
+    transition: box-shadow 70ms linear;
+}
+#phone-panel-content .phone-screen .wechat-voice-profile strong {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin-top: 4px;
+    color: var(--wechat-text-color, #252332);
+    font-size: 17px;
+}
+#phone-panel-content .phone-screen .wechat-voice-profile #call-timer {
+    border-radius: 12px;
+    border: 1px solid #ffffff45;
+    padding: 2px 10px;
+    background: #312d38b8;
+    color: #ffe2b5 !important;
+    -webkit-text-fill-color: #ffe2b5 !important;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage #voice-chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+    padding: 12px 15px;
+    overflow-y: auto;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage #voice-chat-messages > * {
+    flex: none;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage #voice-chat-messages :is(.call-msg-bubble, .wechat-call-typing-bubble) {
+    background: #201e2cd6 !important;
+    border: 1px solid #ffffff35 !important;
+    border-radius: 14px 14px 14px 4px !important;
+    color: white !important;
+    -webkit-text-fill-color: white !important;
+    font-size: 13px !important;
+    line-height: 1.5;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage #voice-chat-messages .call-msg-bubble:not(.wechat-call-ai-bubble) {
+    background: #554b73eb !important;
+    border-radius: 14px 14px 4px 14px !important;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage .wechat-call-controls > #voice-chat-input,
+#phone-panel-content .phone-screen .wechat-voice-stage .wechat-call-controls > #voice-chat-input:focus,
+#phone-panel-content .phone-screen .wechat-voice-stage .wechat-call-controls > #voice-chat-input:active {
+    background: #2e2c39db !important;
+    background-color: #2e2c39db !important;
+    color: white !important;
+    -webkit-text-fill-color: white !important;
+    caret-color: #ffffff !important;
+}
+#phone-panel-content .phone-screen .wechat-voice-stage #voice-chat-input::placeholder {
+    color: #d0cdd8 !important;
+    -webkit-text-fill-color: #d0cdd8 !important;
+}
+
+/* 微信聊天和三种通话输入框统一支持多行文字，超过高度后在框内滚动。 */
+#phone-panel-content .phone-screen :is(#chat-input, #voice-chat-input, #video-chat-input, #phone-call-input) {
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 78px !important;
+    overflow-y: hidden !important;
+    resize: none !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    line-height: 1.45 !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    box-sizing: border-box !important;
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+}
+
+#phone-panel-content .phone-screen :is(#chat-input, #voice-chat-input, #video-chat-input, #phone-call-input):focus,
+#phone-panel-content .phone-screen :is(#chat-input, #voice-chat-input, #video-chat-input, #phone-call-input):active {
+    background-image: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+    filter: none !important;
+    transition: none !important;
+}
+
+#phone-panel-content .phone-screen :is(#video-chat-input, #phone-call-input):focus,
+#phone-panel-content .phone-screen :is(#video-chat-input, #phone-call-input):active {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+#phone-panel-content .phone-screen :is(#chat-input, #voice-chat-input, #video-chat-input, #phone-call-input)::-webkit-scrollbar {
+    width: 4px;
+}
+
+#phone-panel-content .phone-screen :is(#chat-input, #voice-chat-input, #video-chat-input, #phone-call-input)::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, .45);
+    border-radius: 8px;
+}
+
+#phone-panel-content .phone-screen .chat-input-wrapper {
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+}
+
+#phone-panel-content .phone-screen .chat-input-wrapper .chat-input {
+    width: 100%;
+}
+
+#phone-panel-content .phone-screen .wechat-app textarea.chat-input,
+#phone-panel-content .phone-screen .wechat-app textarea.chat-input:hover,
+#phone-panel-content .phone-screen .wechat-app textarea.chat-input:focus,
+#phone-panel-content .phone-screen .wechat-app textarea.chat-input:active {
+    background: rgba(255, 255, 255, 0.42) !important;
+    background-color: rgba(255, 255, 255, 0.42) !important;
+    background-image: none !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.58) !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    caret-color: #111111 !important;
+    box-shadow: none !important;
+    outline: none !important;
+    filter: none !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    -webkit-focus-ring-color: transparent !important;
+    color-scheme: normal !important;
+    transition: none !important;
+    transform: translateZ(0) !important;
+    -webkit-transform: translateZ(0) !important;
+}
+
+#phone-panel-content .phone-screen .wechat-app textarea.chat-input::placeholder {
+    color: rgba(17, 17, 17, 0.48) !important;
+    -webkit-text-fill-color: rgba(17, 17, 17, 0.48) !important;
+    opacity: 1 !important;
+}
+
+#phone-panel-content .phone-screen :is(.phone-call-bottom, .wechat-call-controls) {
+    align-items: flex-end;
 }

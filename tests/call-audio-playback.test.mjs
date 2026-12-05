@@ -247,3 +247,50 @@ test('phone auto playback requests the whole round once and manual second-line p
     player.dispatchEvent(new Event('ended'));
     await replay;
 });
+
+test('deleting a phone bubble while synthesis is pending discards the late clip', async t => {
+    environment(t);
+    const view = Object.create(PhoneCallView.prototype);
+    const bubbles = [bubble('first'), bubble('second')];
+    const saved = new Map();
+    Object.assign(view, {
+        app: { storage: { get: key => saved.get(key), remove: key => saved.delete(key), set: (key, value) => saved.set(key, value) } },
+        audioPlayer: new Player(), chatMessages: [], _phoneCallTtsCache: new Map(), _phoneCallTtsCacheOrder: [],
+        _ensurePhoneWechatDataLoaded: async () => {}, _resolveCallerTtsVoice: () => ({provider: 'elevenlabs', voice: 'voice'}),
+        _blobUrlToDataUrl: async () => 'encoded'
+    });
+    let complete;
+    let signal;
+    globalThis.window = { VirtualPhone: { ttsManager: { requestTTS: (_, options) => {
+        signal = options.signal;
+        return new Promise(resolve => { complete = resolve; });
+    } } } };
+    const pending = view.playTTS(bubbles, 'Orion');
+    await Promise.resolve();
+    view._discardPhoneBubbleAudio(bubbles[1]);
+    assert.equal(signal.aborted, true);
+    complete('blob:discarded');
+    await pending;
+    assert.equal(saved.size, 0);
+    assert.equal(view._phoneCallTtsCache.size, 0);
+    assert.deepEqual(view.audioPlayer.plays, []);
+});
+
+test('WeChat reroll discards only the latest round before building the next request', t => {
+    environment(t);
+    const view = Object.create(ChatView.prototype);
+    const history = [{from:'Orion',text:'earlier'}, {from:'me',text:'one'}, {from:'me',text:'two'},
+        {from:'Orion',text:'old first'}, {from:'Orion',text:'old second'}];
+    let button;
+    globalThis.document = { createElement: () => ({}) };
+    const bubbles = [0,3,4].map(i => ({
+        dataset: { roundId: i ? 'latest' : 'earlier', msgIdx: String(i) },
+        closest: () => ({remove() {}}),
+        append(element) { assert.equal(i, 4); button = element; }
+    }));
+    view._showCallReroll({querySelectorAll: () => bubbles}, history, 'latest', discard => {
+        discard();
+        assert.deepEqual(history.filter(entry => !entry.isDeleted).map(entry => entry.text), ['earlier','one','two']);
+    });
+    button.onclick({stopPropagation() {}});
+});

@@ -2644,22 +2644,70 @@ export class WechatApp {
    ======================================== */
 
 .wechat-app .chat-input-area {
-    flex-shrink: 0; 
-    /* 🔥 透明度降到极限15%，近乎纯透明，拒绝白上加白 */
-    background: rgba(255, 255, 255, 0.15) !important; 
-    backdrop-filter: blur(35px) saturate(200%);       /* 🔥 加大模糊和饱和度，吸取底部颜色 */
-    -webkit-backdrop-filter: blur(35px) saturate(200%);
+    flex-shrink: 0;
+    /* 毛玻璃拆到独立 ::before 底层，避免 Chromium 光标闪烁触发 backdrop-filter 局部白块重绘 */
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     /* 🔥 边框稍微加深一点，强行勾勒出玻璃边缘 */
     border-top: 0.5px solid rgba(0, 0, 0, 0.15);
     padding-bottom: env(safe-area-inset-bottom, 8px);
     position: relative;
     z-index: 10;
+    isolation: isolate;
     overflow: hidden;
-    contain: paint;
+    contain: none;
+}
+
+.wechat-app .chat-input-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(35px) saturate(200%);
+    -webkit-backdrop-filter: blur(35px) saturate(200%);
     transform: translateZ(0);
     -webkit-transform: translateZ(0);
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
+}
+
+.wechat-app .chat-input-area > * {
+    position: relative;
+    z-index: 1;
+}
+
+.wechat-app .chat-input-area.has-quick-replies {
+    border-top: none !important;
+}
+
+.wechat-app .chat-input-area.has-quick-replies::before {
+    display: none !important;
+}
+
+.wechat-app .chat-input-area.has-quick-replies .chat-input-bar {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-top: 0.5px solid rgba(0, 0, 0, 0.15);
+}
+
+.wechat-app .chat-input-area.has-quick-replies .chat-input-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(35px) saturate(200%);
+    -webkit-backdrop-filter: blur(35px) saturate(200%);
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+}
+
+.wechat-app .chat-input-area.has-quick-replies .chat-input-bar > * {
+    position: relative;
+    z-index: 1;
 }
 
 .wechat-app .chat-input {
@@ -2694,6 +2742,7 @@ export class WechatApp {
     width: 100%;
     background: rgba(255, 255, 255, 0.42) !important;
     color: #111111 !important;
+    caret-color: #111111 !important;
     border: 0.5px solid rgba(255, 255, 255, 0.58);
     border-radius: 8px;
     padding: 6px 10px;
@@ -2703,12 +2752,20 @@ export class WechatApp {
     /* 🔥 移除硬编码字体大小，继承父元素设置 */
     outline: none;
     box-sizing: border-box;
-    transition: border-color 0.2s;
+    transition: none;
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
 }
 
 .wechat-app .chat-input:focus {
-    border-color: rgba(7, 193, 96, 0.78);
-    background: rgba(255, 255, 255, 0.58) !important;
+    border-color: rgba(255, 255, 255, 0.58) !important;
+    background: rgba(255, 255, 255, 0.42) !important;
+    background-color: rgba(255, 255, 255, 0.42) !important;
+    caret-color: #111111 !important;
+    box-shadow: none !important;
+    outline: none !important;
+    filter: none !important;
+    -webkit-focus-ring-color: transparent !important;
 }
 
 /* 🔥 输入栏按钮 - 统一尺寸 */

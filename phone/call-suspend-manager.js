@@ -4,16 +4,25 @@ const CALL_TYPES = Object.freeze({
     voice: {
         icon: 'fa-phone-volume',
         label: '微信语音通话',
+        caption: '语音',
+        avatar: '.wechat-call-speaking-avatar',
+        timer: '#call-timer',
         className: 'phone-call-suspend-voice'
     },
     video: {
         icon: 'fa-video',
         label: '微信视频通话',
+        caption: '视频',
+        avatar: '.wechat-video-backdrop',
+        timer: '#video-timer',
         className: 'phone-call-suspend-video'
     },
     phone: {
         icon: 'fa-mobile-screen-button',
         label: '手机通话',
+        caption: '电话',
+        avatar: '.phone-call-active-avatar',
+        timer: '#phone-call-timer',
         className: 'phone-call-suspend-phone'
     }
 });
@@ -55,7 +64,21 @@ export class CallSuspendManager {
         button.title = `继续${config.label}`;
         button.setAttribute('aria-label', button.title);
         button.setAttribute('data-no-swipe-back', '');
-        button.innerHTML = `<i class="fa-solid ${config.icon}" aria-hidden="true"></i><span class="phone-call-suspend-pulse" aria-hidden="true"></span>`;
+        button.innerHTML = `
+            <span class="phone-call-suspend-portrait" aria-hidden="true">
+                <span class="phone-call-suspend-avatar"></span>
+                <i class="fa-solid ${config.icon}"></i>
+            </span>
+            <span class="phone-call-suspend-details">
+                <strong></strong><small>${config.caption}</small>
+            </span>`;
+        const portrait = layer.querySelector(config.avatar);
+        if (portrait) {
+            button.querySelector('.phone-call-suspend-avatar').append(
+                ...Array.from(portrait.childNodes, node => node.cloneNode(true))
+            );
+        }
+        button.querySelector('strong').textContent = layer.querySelector(config.timer)?.textContent.trim() || '00:00';
         button.addEventListener('pointerdown', () => active.phoneShell.releaseHomeTapGuard?.());
         button.addEventListener('click', event => {
             event.stopPropagation();

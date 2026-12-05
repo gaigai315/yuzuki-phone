@@ -2284,9 +2284,7 @@ export class PhoneCallView {
                     <div class="phone-call-active-name">
                         <span>${this._escapeHtml(callerName)}</span>
                         <span class="phone-call-status-dot phone-dot-green" id="phone-call-status-dot"></span>
-                        <button type="button" class="phone-call-regen-btn" id="phone-call-regen" title="重新生成" aria-label="重新生成" style="display:none">
-                            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
-                        </button>
+
                     </div>
                     <div class="phone-call-active-header-tools">
                         <button type="button" class="phone-call-suspend-btn" id="phone-call-suspend" aria-label="挂起通话" title="挂起通话">
@@ -2311,7 +2309,7 @@ export class PhoneCallView {
                     <button type="button" class="phone-call-hangup-btn" id="phone-call-hangup" aria-label="挂断">
                         <i class="fa-solid fa-phone" aria-hidden="true"></i>
                     </button>
-                    <input type="text" class="phone-call-input" id="phone-call-input" placeholder="${isOutgoingCall ? '等待对方回应...' : '发送消息...'}"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}>
+                    <textarea class="phone-call-input" id="phone-call-input" rows="1" spellcheck="false" autocomplete="off" data-ms-editor="false" data-gramm="false" data-enable-grammarly="false" placeholder="${isOutgoingCall ? '等待对方回应...' : '发送消息...'}"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}></textarea>
                     <button type="button" class="phone-call-send-btn" id="phone-call-send" aria-label="发送消息"${isOutgoingCall ? ' disabled aria-disabled="true"' : ''}>
                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                     </button>
@@ -2324,6 +2322,15 @@ export class PhoneCallView {
         });
 
         const phoneInput = document.getElementById('phone-call-input');
+        const adjustPhoneInputHeight = () => {
+            if (!phoneInput) return;
+            phoneInput.style.setProperty('height', 'auto', 'important');
+            const nextHeight = Math.min(Math.max(phoneInput.scrollHeight, 36), 78);
+            phoneInput.style.setProperty('height', `${nextHeight}px`, 'important');
+            phoneInput.style.setProperty('overflow-y', phoneInput.scrollHeight > 78 ? 'auto' : 'hidden', 'important');
+        };
+        phoneInput?.addEventListener('input', adjustPhoneInputHeight);
+        adjustPhoneInputHeight();
         const phoneSendBtn = document.getElementById('phone-call-send');
         let isOpeningLinePending = isOutgoingCall;
         const setOpeningComposerLocked = (locked) => {
@@ -2359,12 +2366,20 @@ export class PhoneCallView {
         }, 1000);
 
         // 更新重新生成按钮的显示状态
+        let lastReplyRequest = null;
         const updateRegenBtn = () => {
-            const regenBtn = document.getElementById('phone-call-regen');
-            if (!regenBtn) return;
-            // 只要有AI消息就显示重新生成按钮
-            const hasAiMsg = this.chatMessages.some(m => m.from !== 'me');
-            regenBtn.style.display = hasAiMsg ? '' : 'none';
+            const list = document.getElementById('phone-call-messages');
+            list?.querySelector('.phone-call-reroll')?.remove();
+            const last = list?.lastElementChild;
+            if (!lastReplyRequest || !last?.dataset.phoneRound || last.dataset.phoneRound !== lastReplyRequest.roundId) return;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'phone-call-reroll';
+            button.textContent = '↻ 重调频';
+            button.title = '重新生成这一轮回复';
+            button.onclick = event => { event.stopPropagation(); void regenerate(); };
+            last.append(button);
+            list.scrollTop = list.scrollHeight;
         };
 
         const setCallStatus = (color = 'green') => {
@@ -2414,6 +2429,8 @@ export class PhoneCallView {
             const messagesDiv = document.getElementById('phone-call-messages');
             if (!messagesDiv) return;
             const callHistorySnapshot = this.chatMessages.slice();
+            const roundId = this._buildCallMessageId('round');
+            lastReplyRequest = { roundId, userText, currentUserRoundSize };
 
             // 显示 "对方正在说话..." 指示器
             messagesDiv.insertAdjacentHTML('beforeend',
@@ -2435,7 +2452,6 @@ export class PhoneCallView {
 
                 // 每行一个气泡
                 const bubbles = [];
-                const roundId = this._buildCallMessageId('round');
                 for (const line of aiLines) {
                     const bubbleId = `phone-ai-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
                     const msgId = this._buildCallMessageId('ai');
@@ -2450,17 +2466,18 @@ export class PhoneCallView {
                 updateRegenBtn();
 
                 if (!messagesDiv.closest('[inert]') && this.app.storage.get('phone-call-auto-tts') && bubbles.length) {
-                    await this.playTTS(bubbles, callerName);
+                    void this.playTTS(bubbles, callerName);
                 }
 
             } catch (error) {
                 console.error('❌ 通话消息发送失败:', error);
                 document.getElementById('phone-call-typing')?.remove();
+                const msgId = this._buildCallMessageId('ai');
                 messagesDiv.insertAdjacentHTML('beforeend',
-                    `<div class="phone-call-message-ai" data-msg-id="${this._escapeAttr(this._buildCallMessageId('ai'))}" style="opacity:0.5;">...</div>`
+                    `<div class="phone-call-message-ai" data-phone-round="${roundId}" data-msg-id="${this._escapeAttr(msgId)}" style="opacity:0.5;">...</div>`
                 );
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
-                this.chatMessages.push({ _id: this._buildCallMessageId('ai'), from: callerName, text: '...' });
+                this.chatMessages.push({ _id: msgId, roundId, from: callerName, text: '...' });
                 updateRegenBtn();
             }
         };
@@ -2522,6 +2539,7 @@ export class PhoneCallView {
                 const userMsgId = String(messagesDiv.lastElementChild?.dataset?.msgId || '').trim() || this._buildCallMessageId('user');
                 this.chatMessages.push({ _id: userMsgId, from: 'me', text });
                 callPendingUserLines.push(text);
+                updateRegenBtn();
                 input.value = '';
 
                 if (document.activeElement === input) {
@@ -2555,42 +2573,21 @@ export class PhoneCallView {
         // 重新生成：删除最后一轮AI回复，重新发送
         const regenerate = async () => {
             const messagesDiv = document.getElementById('phone-call-messages');
-            if (!messagesDiv) return;
-            this._removeCallMessageDeleteButtons(messagesDiv);
-
-            // 停止正在播放的音频
-            this.stopTTS();
-
-            // 从 chatMessages 尾部删除所有连续的AI消息，直到遇到用户消息
-            while (this.chatMessages.length > 0 && this.chatMessages[this.chatMessages.length - 1].from !== 'me') {
-                this.chatMessages.pop();
+            if (!messagesDiv || isCallSending || !lastReplyRequest || callPendingUserLines.length) return;
+            const { roundId, userText, currentUserRoundSize } = lastReplyRequest;
+            lastReplyRequest = null;
+            for (const bubble of messagesDiv.querySelectorAll('.phone-call-message-ai')) {
+                if (bubble.dataset.phoneRound !== roundId) continue;
+                this._discardPhoneBubbleAudio(bubble);
+                bubble.remove();
             }
-
-            // 如果没有用户消息了，无法重新生成
-            if (this.chatMessages.length === 0) return;
-
-            // 获取最后一条用户消息（不删除）
-            const lastUserMsg = this.chatMessages[this.chatMessages.length - 1].text;
-
-            // 从 DOM 尾部删除所有连续的 AI 气泡
-            const children = Array.from(messagesDiv.children);
-            for (let i = children.length - 1; i >= 0; i--) {
-                const child = children[i];
-                if (child.classList.contains('phone-call-message-ai') || child.classList.contains('phone-call-typing')) {
-                    child.remove();
-                } else {
-                    break; // 遇到非AI气泡就停止
-                }
-            }
-
-            updateRegenBtn();
-
+            this.chatMessages = this.chatMessages.filter(message => message.roundId !== roundId);
             clearCallBatchTimer();
             callPendingUserLines = [];
             isCallSending = true;
             setCallStatus('red');
             try {
-                await requestAIReply(lastUserMsg, 1);
+                await requestAIReply(userText, currentUserRoundSize);
             } finally {
                 isCallSending = false;
                 setCallStatus('green');
@@ -2639,7 +2636,7 @@ export class PhoneCallView {
         phoneSendBtn?.addEventListener('click', executeCallSend);
 
         phoneInput?.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 sendMessage();
             }
@@ -2647,7 +2644,7 @@ export class PhoneCallView {
         const activeMessagesDiv = document.getElementById('phone-call-messages');
         this._bindCallTtsBubbleClickEvents(activeMessagesDiv);
         this._bindCallMessageDeleteEvents(activeMessagesDiv, { onChanged: updateRegenBtn });
-        document.getElementById('phone-call-regen')?.addEventListener('click', regenerate);
+
         setCallStatus('green');
 
         const phoneSuspendManager = getCallSuspendManager();
@@ -3266,6 +3263,19 @@ export class PhoneCallView {
         });
     }
 
+    _discardPhoneBubbleAudio(bubble) {
+        if (this.currentTtsRound?.bubbles.includes(bubble)) this.stopTTS();
+        for (const request of bubble._phoneAudioRequests || []) request.abort();
+        for (const key of new Set([...(bubble._phoneAudioKeys || []), bubble.dataset.phoneCallTtsKey])) {
+            if (!key) continue;
+            const url = this._phoneCallTtsCache.get(key);
+            if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+            this._phoneCallTtsCache.delete(key);
+            this._phoneCallTtsCacheOrder = this._phoneCallTtsCacheOrder.filter(item => item !== key);
+            this._removePersistedPhoneCallTtsCacheByKey(key);
+        }
+    }
+
     _getCallRoundBubbles(messagesDiv, bubble) {
         const roundId = bubble.dataset.phoneRound;
         return roundId ? Array.from(messagesDiv.querySelectorAll('.phone-call-message-ai'))
@@ -3296,19 +3306,25 @@ export class PhoneCallView {
         const sameRecording = previous?.text === text && previous?.bubbleId === parts.bubbleId;
         const legacyLine = bubbles.length === 1 && !bubbles[0].dataset.phoneRound && typeof previous === 'string';
         const storageKey = !regenerate && (sameRecording || legacyLine) ? previousKey : key;
+        for (const item of bubbles) (item._phoneAudioKeys ??= new Set()).add(storageKey);
         try {
             let url = this._phoneCallTtsCache.get(storageKey);
             const saved = this.app.storage.get(storageKey);
             let starts = saved?.starts || bubbles[0]._phoneCallStarts || null;
             url ||= typeof saved === 'string' ? saved : saved?.audio;
+            const firstManualPlay = !url && selected === bubbles[0] && !regenerate;
+            if (firstManualPlay) this._singleCallBubble = null;
             if (regenerate || !url) {
                 if (this._pendingCallClip?.key !== storageKey) {
+                    const request = new AbortController();
+                    for (const item of bubbles) (item._phoneAudioRequests ??= new Set()).add(request);
                     const promise = (async () => {
                         let timing = null;
-                        const audio = await manager.requestTTS(text, { provider, voice,
+                        const audio = await manager.requestTTS(text, { provider, voice, signal: request.signal,
                             onAlignment: lines.length > 1 ? alignment => { timing = callLineStarts(lines, alignment); } : undefined
                         });
                         const data = await this._blobUrlToDataUrl(audio);
+                        if (request.signal.aborted) { URL.revokeObjectURL(audio); return {}; }
                         if (data) {
                             try {
                                 await this.app.storage.set(storageKey, { audio: data, starts: timing, text, bubbleId: parts.bubbleId });
@@ -3316,9 +3332,14 @@ export class PhoneCallView {
                                 console.warn('通话录音仅缓存在当前页面', error);
                             }
                         }
+                        if (request.signal.aborted) {
+                            this._removePersistedPhoneCallTtsCacheByKey(storageKey);
+                            URL.revokeObjectURL(audio);
+                            return {};
+                        }
                         this._storePhoneCallTtsCache(storageKey, audio);
                         return { url: audio, starts: timing };
-                    })();
+                    })().finally(() => { for (const item of bubbles) item._phoneAudioRequests.delete(request); });
                     this._pendingCallClip = { key: storageKey, promise };
                 }
                 const pending = this._pendingCallClip;
@@ -3345,7 +3366,7 @@ export class PhoneCallView {
             });
             await playCallClip({
                 player: this.audioPlayer, clip: { url, ids, starts, fractions }, bubbles,
-                onlyLine: selected ? bubbles.indexOf(selected) : null,
+                onlyLine: selected && !firstManualPlay ? bubbles.indexOf(selected) : null,
                 onReady: finish => { this._finishCallSpeech = finish; },
                 onActive: bubble => { this.currentPlayingBubble = bubble; },
                 onFinish: () => { this._finishCallSpeech = null; this.currentPlayingBubble = null; }
@@ -3728,6 +3749,13 @@ export class PhoneCallView {
         // 尝试从微信联系人匹配头像
         try {
             const contact = this._resolveWechatContact(callerName);
+            const wechatApp = window.VirtualPhone?.wechatApp;
+            const characterAvatar = this._normalizeWechatAvatarPath(
+                wechatApp?._resolveCharacterCardAvatarForName?.(callerName) || ''
+            );
+            if (characterAvatar) {
+                return `<img src="${this._escapeAttr(characterAvatar)}" style="width:100%;height:100%;object-fit:cover;">`;
+            }
             const avatar = this._normalizeWechatAvatarPath(contact?.avatar);
             if (avatar && avatar !== '👤') {
                 return `<img src="${this._escapeAttr(avatar)}" style="width:100%;height:100%;object-fit:cover;">`;
@@ -3828,6 +3856,7 @@ export class PhoneCallView {
                 deleting = true;
                 const targetMsg = this.chatMessages.find(msg => String(msg?._id || '').trim() === msgId);
                 if (targetMsg && targetMsg.from !== 'me') {
+                    this._discardPhoneBubbleAudio(bubble);
                     if (targetMsg._ttsCacheKey) this._removePersistedPhoneCallTtsCacheByKey(targetMsg._ttsCacheKey);
                     else this._removePersistedPhoneCallTtsCache({
                         bubbleId: msgId,
@@ -3925,7 +3954,7 @@ export class PhoneCallView {
 
         messagesDiv.addEventListener('touchstart', (e) => {
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions, .phone-call-reroll')) return;
             if (!e.touches || e.touches.length === 0) return;
             const t = e.touches[0];
             startPress(bubble, t.clientX, t.clientY);
@@ -3946,7 +3975,7 @@ export class PhoneCallView {
         messagesDiv.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions, .phone-call-reroll')) return;
             startPress(bubble, e.clientX, e.clientY);
         });
 
@@ -3959,7 +3988,7 @@ export class PhoneCallView {
 
         messagesDiv.addEventListener('contextmenu', (e) => {
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions, .phone-call-reroll')) return;
             e.preventDefault();
             e.stopPropagation();
             messagesDiv.dataset.phoneCallSuppressClickUntil = String(Date.now() + 500);
