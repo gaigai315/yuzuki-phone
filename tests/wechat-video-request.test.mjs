@@ -58,7 +58,7 @@ test('video request keeps multiline current input outside assistant history and 
     assert.equal(assistant.content, '【本次微信视频通话记录】\n通话记录：\nyuzuki：主动拨打微信视频通话\nOrion: [soft chuckle] 开始测试。\nyuzuki: 上一轮用户说的话\nOrion: 好的');
     assert.deepEqual(sent.at(-1), {
         role: 'user', name: 'USER (系统指令)', isPhoneMessage: true,
-        content: '【本次微信视频通话记录-user发送消息】\nyuzuki：现在测一下请求结构咯\nyuzuki：看看请求顺序是否合理\n=====\n视频默认规则 yuzuki Orion'
+        content: '【本次微信视频通话记录-最后发送消息】\nyuzuki：现在测一下请求结构咯\nyuzuki：看看请求顺序是否合理\n=====\n视频默认规则 yuzuki Orion'
     });
     assert.equal(sent.filter(item => item.role === 'user').length, 1);
     assert.equal(history.length, 5);
@@ -72,6 +72,30 @@ test('video prompt uses the contact real name when the chat uses another name', 
     assert.ok(sent.at(-1).content.endsWith('视频默认规则 yuzuki 沈止戈'));
 });
 
+test('video request keeps every bubble and multiline input in the final user message', async t => {
+    const { view, context } = fixture(t);
+    let sent;
+    view.sendToAIHidden = async (prompt, ctx, mode, signal, target, options) => {
+        sent = await view.buildMessagesArray(prompt, ctx, mode, target, options);
+        return '<wechat>收到</wechat>';
+    };
+    const history = [
+        { from: 'me', text: '再试一下' },
+        { from: 'Orion', text: '好，你继续。' },
+        { from: 'me', text: '再试一下' },
+        { from: 'me', text: '已删除内容', isDeleted: true },
+        { from: 'me', text: '第一行\n\n第二行' },
+        { from: 'me', text: '最后一句' }
+    ];
+    await view.sendCallMessageToAI('再试一下\n第一行\n\n第二行\n最后一句', 'Orion', history, 'video');
+    assert.equal(sent.at(-2).content,
+        '【本次微信视频通话记录】\n通话记录：\nyuzuki：主动拨打微信视频通话\nyuzuki: 再试一下\nOrion: 好，你继续。');
+    assert.equal(sent.at(-1).content,
+        '【本次微信视频通话记录-最后发送消息】\nyuzuki：再试一下\nyuzuki：第一行\nyuzuki：第二行\nyuzuki：最后一句\n=====\n视频默认规则 yuzuki Orion');
+    assert.equal(history.length, 6);
+    assert.equal(context.name1, 'yuzuki');
+});
+
 test('outgoing video decision reaches message assembly without undefined variables or extra rules', async t => {
     const { view } = fixture(t);
     let sent;
@@ -80,7 +104,7 @@ test('outgoing video decision reaches message assembly without undefined variabl
         return '<wechat>接听\n你好</wechat>';
     };
     assert.equal((await view.askAIForCallDecision('video', 'Orion')).action, 'answer');
-    assert.equal(sent.at(-1).content, '【本次微信视频通话记录-user发送消息】\nyuzuki：主动拨打微信视频通话\n=====\n视频默认规则 yuzuki Orion');
+    assert.equal(sent.at(-1).content, '【本次微信视频通话记录-最后发送消息】\nyuzuki：主动拨打微信视频通话\n=====\n视频默认规则 yuzuki Orion');
     assert.equal(sent.filter(item => item.role === 'user').length, 1);
     assert.equal(sent.some(item => item.role === 'assistant'), false);
 });

@@ -13824,7 +13824,7 @@ renderChatRoom(chat) {
                         });
                     }
                     videoCallInstruction = [
-                        '【本次微信视频通话记录-user发送消息】',
+                        '【本次微信视频通话记录-最后发送消息】',
                         String(prompt).trim(),
                         '=====',
                         callSystemPrompt.trim()
@@ -17565,12 +17565,23 @@ ${groupParticipants.join('、') || '暂无成员'}
             const latestUserLines = String(message || '').split('\n').map(line => line.trim()).filter(Boolean);
             let historyEnd = chatHistory.length;
             if (callType === 'video') {
-                // 本轮输入已经显示在通话气泡中，只从历史尾部移除这一次的匹配消息。
-                for (let i = latestUserLines.length - 1; i >= 0; i--) {
-                    const entry = chatHistory[historyEnd - 1];
-                    if (entry?.from !== 'me' || String(entry.text || '').trim() !== latestUserLines[i]) break;
-                    historyEnd--;
+                // 一个气泡可能包含多行，完整匹配本轮输入后再将它们从历史中移出。
+                let remainingLines = latestUserLines.length;
+                let roundStart = historyEnd;
+                while (remainingLines > 0 && roundStart > 0) {
+                    const entry = chatHistory[roundStart - 1];
+                    if (entry.isDeleted) {
+                        roundStart--;
+                        continue;
+                    }
+                    if (entry.from !== 'me') break;
+                    const entryLines = String(entry.text || '').split('\n').map(line => line.trim()).filter(Boolean);
+                    const expectedLines = latestUserLines.slice(remainingLines - entryLines.length, remainingLines);
+                    if (entryLines.length > remainingLines || entryLines.some((line, index) => line !== expectedLines[index])) break;
+                    remainingLines -= entryLines.length;
+                    roundStart--;
                 }
+                if (latestUserLines.length > 0 && remainingLines === 0) historyEnd = roundStart;
             }
             const history = chatHistory.slice(0, historyEnd).filter(entry => !entry.isDeleted);
             const recentCallHistory = callHistoryLimit > 0 ? history.slice(-callHistoryLimit) : [];
