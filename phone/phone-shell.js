@@ -286,6 +286,7 @@ export class PhoneShell {
                 '#wechat-werewolf-preview-modal', '#wechat-werewolf-preview-modal > div', '.wechat-werewolf-preview-body',
                 '#wechat-undercover-preview-modal', '#wechat-undercover-preview-modal > div', '.wechat-undercover-preview-body',
                 '.wechat-call-transcript-overlay', '.wechat-call-transcript-panel', '.wechat-call-transcript-body',
+                '.phone-call-editor-overlay', '.phone-call-editor-dialog', '.phone-call-editor-text',
                 '.wechat-image-prompt-editor-overlay', '.wechat-image-prompt-editor-dialog', '.wechat-image-prompt-editor-body', '.wechat-image-prompt-editor-textarea',
                 '.wechat-contact-generation-error-overlay', '.wechat-contact-generation-error-dialog', '.wechat-contact-generation-error-body',
                 '.phone-image-viewer-overlay', '.phone-image-viewer-stage',

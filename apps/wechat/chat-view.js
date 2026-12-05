@@ -1,4 +1,5 @@
 import { callLineStarts, playCallClip } from '../../config/call-audio.js';
+import { showCallMessageEditor } from '../../phone/call-message-editor.js';
 import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { parseWechatPaymentAction } from './payment-action.js';
 import { excludeWechatGroupSelfMembers, acceptWechatGroupInvitation, findWechatInvitationFriend, ONLINE_GROUP_INVITATION_PATTERN, parseWechatOnlineGroupInvitation } from './group-invitation.js?v=20261118-online-group-invitation';
@@ -20118,84 +20119,43 @@ ${callTranscript}`;
                         bubbleEl.closest('.call-msg-row').style.display = 'none';
                         chatMessages[index].isDeleted = true;
                     } else if (action === 'edit') {
-                        const originalText = chatMessages[index].text;
-                        const isMe = chatMessages[index].from === 'me';
-                        this._setMessageInlineEditMode(true, this.app.currentChat?.id);
+                        const message = chatMessages[index];
+                        if (!message) return;
+                        const chatId = this.app.currentChat?.id;
+                        this.stopWechatCallTTS();
+                        this._setMessageInlineEditMode(true, chatId);
+                        bubbleEl.dataset.isEditing = 'true';
                         bubbleEl.closest('.wechat-inner-os-wrapper')?.classList.remove('show-os');
-                        
-                        // 🔥 修复1：记录原宽度，并在编辑时强行撑满气泡（不超过 max-width 75% 的限制）
-                        const originalWidth = bubbleEl.style.width;
-                        bubbleEl.style.width = '100%';
-                        bubbleEl.style.minWidth = '140px'; 
-                        
-                        // 🔥 修复2：移除 textarea 的固定 min-width，改为高度自适应 (overflow-y:auto)
-                        bubbleEl.innerHTML = `
-                            <textarea class="call-inline-edit" style="width:100%; height:auto; min-height:40px; max-height:120px; padding:6px; border:none; border-radius:6px; font-size:13px; resize:none; background:${isMe ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.05)'}; color:#000; outline:none; box-sizing:border-box; font-family:inherit; overflow-y:auto;">${this._escapeHtml(originalText)}</textarea>
-                            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
-                                <button class="call-edit-cancel" style="padding:4px 10px;font-size:11px;border:none;border-radius:4px;background:rgba(0,0,0,0.1);color:#333;cursor:pointer;">取消</button>
-                                <button class="call-edit-save" style="padding:4px 10px;font-size:11px;border:none;border-radius:4px;background:#07c160;color:#fff;cursor:pointer;">保存</button>
-                            </div>
-                        `;
-                        
-                        const textarea = bubbleEl.querySelector('.call-inline-edit');
-                        textarea.focus();
-
-                        // 🔥 修复3：加入文本框高度动态自适应逻辑
-                        const adjustHeight = () => {
-                            textarea.style.height = '40px'; // 先重置，才能往下缩
-                            textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
-                        };
-                        textarea.addEventListener('input', adjustHeight);
-                        setTimeout(adjustHeight, 10); // 初始化时调一次高度
-                        
-                        // 🛡️ 核心护盾：阻止键盘和输入事件冒泡给酒馆，防止 AutoComplete 插件报错崩溃
-                        textarea.addEventListener('input', (ev) => ev.stopPropagation());
-                        textarea.addEventListener('keydown', (ev) => ev.stopPropagation());
-                        textarea.addEventListener('keyup', (ev) => ev.stopPropagation());
-                        textarea.addEventListener('focus', (ev) => ev.stopPropagation());
-                        textarea.addEventListener('blur', (ev) => ev.stopPropagation());
-                        
-                        // 标记处于编辑状态，防止点击触发语音播报
-                        bubbleEl.dataset.isEditing = "true";
-
-                        bubbleEl.querySelector('.call-edit-cancel').onclick = (ev) => {
-                            ev.stopPropagation();
-                            // 🔥 恢复气泡原来的宽度
-                            bubbleEl.style.width = originalWidth;
-                            bubbleEl.style.minWidth = '';
-                            if (bubbleEl.classList.contains('wechat-call-ai-bubble')) {
-                                this._syncWechatCallBubbleInnerThought(bubbleEl, chatMessages[index].text);
-                            } else {
-                                bubbleEl.innerHTML = this._escapeHtml(chatMessages[index].text);
-                            }
-                            delete bubbleEl.dataset.isEditing;
-                            this._setMessageInlineEditMode(false, this.app.currentChat?.id);
-                        };
-
-                        bubbleEl.querySelector('.call-edit-save').onclick = (ev) => {
-                            ev.stopPropagation();
-                            const newText = textarea.value.trim();
-                            // 🔥 恢复气泡原来的宽度
-                            bubbleEl.style.width = originalWidth;
-                            bubbleEl.style.minWidth = '';
-                            
-                            if (newText) {
-                                chatMessages[index].text = newText;
-                                if (bubbleEl.classList.contains('wechat-call-ai-bubble')) {
-                                    this._syncWechatCallBubbleInnerThought(bubbleEl, newText);
-                                } else {
-                                    bubbleEl.innerHTML = this._escapeHtml(newText);
+                        showCallMessageEditor({
+                            host: messagesDiv.closest('.wechat-content') || this.app.phoneShell.screen,
+                            text: message.text,
+                            onClose: () => {
+                                delete bubbleEl.dataset.isEditing;
+                                this._setMessageInlineEditMode(false, chatId);
+                            },
+                            onSave: newText => {
+                                if (!bubbleEl.isConnected || message.isDeleted || newText === message.text) return;
+                                this.stopWechatCallTTS();
+                                const clip = callAudioByLine.get(bubbleEl.id);
+                                if (clip) {
+                                    for (const id of clip.ids) {
+                                        if (callAudioByLine.get(id) === clip) callAudioByLine.delete(id);
+                                    }
+                                    URL.revokeObjectURL(clip.url);
                                 }
-                            } else {
-                                if (bubbleEl.classList.contains('wechat-call-ai-bubble')) {
-                                    this._syncWechatCallBubbleInnerThought(bubbleEl, chatMessages[index].text);
+                                if (!newText) {
+                                    message.isDeleted = true;
+                                    bubbleEl.closest('.call-msg-row').style.display = 'none';
                                 } else {
-                                    bubbleEl.innerHTML = this._escapeHtml(chatMessages[index].text);
+                                    message.text = newText;
+                                    if (bubbleEl.classList.contains('wechat-call-ai-bubble')) {
+                                        this._syncWechatCallBubbleInnerThought(bubbleEl, newText);
+                                    } else {
+                                        bubbleEl.textContent = newText;
+                                    }
                                 }
                             }
-                            delete bubbleEl.dataset.isEditing;
-                            this._setMessageInlineEditMode(false, this.app.currentChat?.id);
-                        };
+                        });
                     }
                 });
             });

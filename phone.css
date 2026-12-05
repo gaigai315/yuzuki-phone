@@ -8002,6 +8002,137 @@ input:checked + .toggle-slider:before {
     cursor: pointer;
 }
 
+#phone-panel-content .phone-screen .phone-call-editor-overlay {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 10070 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    padding: 16px !important;
+    background: rgba(0, 0, 0, 0.4) !important;
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-dialog {
+    display: flex !important;
+    flex-direction: column !important;
+    width: min(360px, 100%) !important;
+    height: min(520px, 100%) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 1px solid var(--wechat-readable-border, #d9dfe3) !important;
+    border-radius: 16px !important;
+    background: var(--wechat-readable-surface, #f8fafb) !important;
+    color: var(--wechat-text-color, #202428) !important;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24) !important;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-title {
+    flex: 0 0 auto !important;
+    padding: 18px 18px 12px !important;
+    color: inherit !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    line-height: 1.4 !important;
+    text-shadow: none !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-overlay .phone-call-editor-dialog textarea.phone-call-editor-text {
+    display: block !important;
+    flex: 1 1 auto !important;
+    width: calc(100% - 36px) !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    box-sizing: border-box !important;
+    margin: 0 18px !important;
+    padding: 12px !important;
+    overflow-y: auto !important;
+    resize: none !important;
+    border: 1px solid var(--wechat-readable-border, #d9dfe3) !important;
+    border-radius: 10px !important;
+    outline: none !important;
+    background: transparent !important;
+    color: inherit !important;
+    box-shadow: none !important;
+    font-family: inherit !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    line-height: 1.7 !important;
+    letter-spacing: normal !important;
+    text-align: left !important;
+    text-shadow: none !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    scrollbar-width: none !important;
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-overlay .phone-call-editor-dialog textarea.phone-call-editor-text::-webkit-scrollbar {
+    display: none !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-overlay .phone-call-editor-dialog textarea.phone-call-editor-text:focus {
+    border-color: #07c160 !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-actions {
+    display: grid !important;
+    grid-template-columns: 1fr auto auto !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 14px 18px 18px !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-actions > button {
+    position: static !important;
+    width: auto !important;
+    min-width: 60px !important;
+    height: 36px !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 7px 14px !important;
+    border: 1px solid var(--wechat-readable-border, #d9dfe3) !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: inherit !important;
+    box-shadow: none !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    line-height: 1.4 !important;
+    text-shadow: none !important;
+    transform: none !important;
+    cursor: pointer !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-actions > button[data-action="clear"] {
+    justify-self: start !important;
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    border-color: transparent !important;
+}
+
+#phone-panel-content .phone-screen .phone-call-editor-actions > button[data-action="save"] {
+    border-color: transparent !important;
+    background: #07c160 !important;
+    color: #fff !important;
+}
+
 @keyframes phone-typing-dots {
     0%   { content: '.'; }
     33%  { content: '..'; }

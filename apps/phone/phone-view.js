@@ -1,4 +1,5 @@
 import { callLineStarts, playCallClip } from '../../config/call-audio.js';
+import { showCallMessageEditor } from '../../phone/call-message-editor.js';
 /* ========================================================
  *  柚月小手机 (Yuzuki's Little Phone)
  *  作者 (Author): yuzuki
@@ -3808,13 +3809,11 @@ export class PhoneCallView {
             deleteBtn.addEventListener('click', executeDelete);
 
             bubble.style.position = 'relative';
-            if (!bubble.matches('.phone-call-message-ai')) {
-                bubble.appendChild(deleteBtn);
-                return;
-            }
             const menu = document.createElement('div');
             menu.className = 'phone-call-actions';
-            for (const [action, label] of [['edit', '编辑'], ['replay', '重听'], ['generate', '重新生成']]) {
+            const actions = [['edit', '编辑']];
+            if (bubble.matches('.phone-call-message-ai')) actions.push(['replay', '重听'], ['generate', '重新生成']);
+            for (const [action, label] of actions) {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.textContent = label;
@@ -3824,14 +3823,27 @@ export class PhoneCallView {
                     if (action === 'edit') {
                         const message = this.chatMessages.find(msg => msg._id === msgId);
                         if (!message) return;
-                        const updated = window.prompt('编辑通话对白', message.text)?.trim();
-                        if (!updated || updated === message.text) return;
                         this.stopTTS();
-                        message.text = updated;
-                        delete message._ttsCacheKey;
-                        delete bubble.dataset.phoneCallTtsKey;
-                        bubble.dataset.phoneCallTtsText = updated;
-                        bubble.textContent = hideElevenLabsTags(updated, { callDialogue: true });
+                        showCallMessageEditor({
+                            host: messagesDiv.closest('.phone-call-active') || this.app.phoneShell.screen,
+                            text: message.text,
+                            onSave: updated => {
+                                if (!bubble.isConnected || !this.chatMessages.includes(message) || updated === message.text) return;
+                                this.stopTTS();
+                                if (!updated) {
+                                    executeDelete();
+                                    return;
+                                }
+                                if (message._ttsCacheKey) this._removePersistedPhoneCallTtsCacheByKey(message._ttsCacheKey);
+                                message.text = updated;
+                                delete message._ttsCacheKey;
+                                delete bubble.dataset.phoneCallTtsKey;
+                                delete bubble._phoneCallStarts;
+                                bubble.dataset.phoneCallTtsText = updated;
+                                bubble.textContent = message.from === 'me' ? updated : hideElevenLabsTags(updated, { callDialogue: true });
+                                onChanged?.();
+                            }
+                        });
                         return;
                     }
                     void this.playTTS(this._getCallRoundBubbles(messagesDiv, bubble), this.currentCaller, null, action === 'generate', action === 'replay');
