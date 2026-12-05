@@ -56,10 +56,11 @@ import {
 
 const ST_PHONE_BASE_URL = new URL('./', import.meta.url).href;
 const ST_PHONE_VERSION = '1.7.2';
-const ST_PHONE_CSS_REVISION = '20261129-worldbook-filter-focus';
+const ST_PHONE_CSS_REVISION = '20261206-call-suspend';
 const ST_PHONE_APP_SWIPE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_CALL_MODULE_REVISION = '20261206-call-suspend';
 const ST_PHONE_ALBUM_MODULE_REVISION = '20261201-album-bulk-delete';
-const ST_PHONE_WECHAT_MODULE_REVISION = '20261129-worldbook-settings';
+const ST_PHONE_WECHAT_MODULE_REVISION = '20261206-call-suspend';
 const ST_PHONE_WEIBO_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_X_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_HONEY_ASSET_REVISION = '20261129-worldbook-settings';
@@ -169,7 +170,7 @@ const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
     date: '2026-12-06',
     items: [
-        "【新增】微信语音通话、微信视频通话和手机通话支持挂起。挂起后暂停计时并收起通话页面，右侧显示对应类型的悬浮入口，点击即可继续通话。",
+        "【新增】微信语音通话、微信视频通话和手机通话支持挂起。挂起后暂停计时，小手机屏幕内右侧显示对应类型的悬浮入口，点击回到原通话并继续计时。",
         "【新增】语音服务支持 ElevenLabs 官方 API。在「设置 → TTS」填写密钥后可拉取模型和账户音色，也可为微信联系人绑定专属音色。",
         "【新增】微信语音条、语音及视频通话和手机通话支持 [laughs]、[whispers] 等语气标签。显示对白时隐藏标签，合成时保留。",
         "【新增】微信个人资料和联系人资料支持填写角色负面词（UC）。NAI 正文生图匹配到 {{user}} 或 {{角色名}} 时，会将负面词带入对应人物，支持带权重的写法。",
@@ -2362,7 +2363,7 @@ if (window.GGP_Loaded) {
         if (window.VirtualPhone.cachedWechatData && wechatApp.wechatData !== window.VirtualPhone.cachedWechatData) {
             wechatApp.wechatData = window.VirtualPhone.cachedWechatData;
         }
-        if (!document.querySelector('.call-fullscreen')) wechatApp.render?.();
+        if (!document.querySelector('.phone-view-current .call-fullscreen')) wechatApp.render?.();
     }
 
     function showNextWechatFriendRequestPopup() {
@@ -6333,7 +6334,7 @@ if (window.GGP_Loaded) {
             // 🔥 展开手机时，如果刚好停留在微信某聊天界面，立刻刷新消除红点
             if (currentApp === 'wechat' && window.VirtualPhone?.wechatApp) {
                 setTimeout(() => {
-                    const isCallOverlayVisible = !!document.querySelector('#phone-panel .call-fullscreen, .phone-in-panel .call-fullscreen');
+                    const isCallOverlayVisible = !!document.querySelector('#phone-panel .phone-view-current .call-fullscreen');
                     if (isCallOverlayVisible) return;
                     const wechatApp = window.VirtualPhone.wechatApp;
                     wechatApp.render();
@@ -8739,7 +8740,7 @@ if (window.GGP_Loaded) {
 
             let paymentView = null;
             if (data.messages.some(message => message.type === 'payment_action')) {
-                const { ChatView } = await import('./apps/wechat/chat-view.js?v=20261120-offline-payments');
+                const { ChatView } = await import('./apps/wechat/chat-view.js?v=20261206-call-suspend');
                 if (getCurrentTavernConversationIdentity() !== conversationId) return;
                 paymentView = Object.create(ChatView.prototype);
                 paymentView.app = { wechatData, currentChat: chat };
@@ -10740,7 +10741,7 @@ if (window.GGP_Loaded) {
         }
 
         // 动态加载 phone-app.js 并创建单例
-        import(`./apps/phone/phone-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}`).then(module => {
+        import(`./apps/phone/phone-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_CALL_MODULE_REVISION}`).then(module => {
             if (!window.VirtualPhone.phoneApp) {
                 window.VirtualPhone.phoneApp = new module.PhoneApp(phoneShell, storage);
             }
@@ -12159,6 +12160,11 @@ if (window.GGP_Loaded) {
                 }
             }
 
+            window.addEventListener('phone:callViewChanged', ({ detail }) => {
+                currentApp = detail.appId;
+                if (!currentApp) window.currentWechatApp = null;
+            });
+
             // 监听返回主页
             window.addEventListener('phone:goHome', () => {
                 phoneShell?.prepareHomeReturn?.();
@@ -12237,7 +12243,7 @@ if (window.GGP_Loaded) {
                                     storage.set('pending-contacts', []); // 清空
                                 }
 
-                                const isCallOverlayVisible = !!document.querySelector('#phone-panel .call-fullscreen, .phone-in-panel .call-fullscreen');
+                                const isCallOverlayVisible = !!document.querySelector('#phone-panel .phone-view-current .call-fullscreen');
                                 if (isCallOverlayVisible) {
                                     return;
                                 }
@@ -12283,7 +12289,7 @@ if (window.GGP_Loaded) {
                             phoneShell?.showNotification('错误', '日记模块加载失败', '❌');
                         });
                 } else if (appId === 'phone') {
-                    import(`./apps/phone/phone-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}`)
+                    import(`./apps/phone/phone-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_CALL_MODULE_REVISION}`)
                         .then(module => {
                             try {
                                 if (!window.VirtualPhone.phoneApp) {
@@ -12825,7 +12831,7 @@ if (window.GGP_Loaded) {
 
                                 const hasRolledBack = wechatDataInstance?.rollbackToFloor?.(deletedFloor) === true;
                                 const activeWechatApp = window.currentWechatApp || window.ggp_currentWechatApp;
-                                if (hasRolledBack && activeWechatApp && !document.querySelector('.call-fullscreen')) {
+                                if (hasRolledBack && activeWechatApp && !document.querySelector('.phone-view-current .call-fullscreen')) {
                                     setTimeout(() => activeWechatApp.render(), 20);
                                 }
                             } catch (error) {
@@ -12877,7 +12883,7 @@ if (window.GGP_Loaded) {
                                 .catch(error => console.warn('[Wangxiang] 滑动任务进度回滚失败:', error));
                             // 🔥 终极防闪退保护
                             if (hasRolledBack && window.currentWechatApp) {
-                                const isCallOverlayVisible = !!document.querySelector('.call-fullscreen');
+                                const isCallOverlayVisible = !!document.querySelector('.phone-view-current .call-fullscreen');
                                 if (!isCallOverlayVisible) {
                                     setTimeout(() => window.currentWechatApp.render(), 10);
                                 }
@@ -12928,7 +12934,7 @@ if (window.GGP_Loaded) {
                         setTimeout(() => {
                             try {
                                 onMessageReceived(mesId);
-                                const isCallOverlayVisible = !!document.querySelector('.call-fullscreen');
+                                const isCallOverlayVisible = !!document.querySelector('.phone-view-current .call-fullscreen');
                                 if (window.currentWechatApp && !isCallOverlayVisible) {
                                     setTimeout(() => window.currentWechatApp.render(), 40);
                                 }
@@ -12963,7 +12969,7 @@ if (window.GGP_Loaded) {
                                     hasRolledBack = wechatDataInstance.rollbackToFloor(mesId) || hasRolledBack;
                                     // 🔥 终极防闪退保护
                                     if (hasRolledBack && window.currentWechatApp) {
-                                        const isCallOverlayVisible = !!document.querySelector('.call-fullscreen');
+                                        const isCallOverlayVisible = !!document.querySelector('.phone-view-current .call-fullscreen');
                                         if (!isCallOverlayVisible) {
                                             setTimeout(() => window.currentWechatApp.render(), 20);
                                         }
@@ -13130,7 +13136,7 @@ if (window.GGP_Loaded) {
 
                                         // 🔥 终极防闪退保护：只有真正删除了废案，并且【当前屏幕上没有通话弹窗】时，才允许刷新界面！
                                         if (hasRolledBack && window.currentWechatApp) {
-                                            const isCallOverlayVisible = !!document.querySelector('.call-fullscreen');
+                                            const isCallOverlayVisible = !!document.querySelector('.phone-view-current .call-fullscreen');
                                             if (!isCallOverlayVisible) {
                                                 setTimeout(() => window.currentWechatApp.render(), 50);
                                             } else {

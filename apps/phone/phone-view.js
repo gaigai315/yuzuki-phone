@@ -19,7 +19,7 @@ import { applyPhoneTagFilter } from '../../config/tag-filter.js';
 import { readPhoneContextLimit } from '../../config/context-settings.js';
 import { PHONE_CONFIG } from '../../config/apps.js';
 import { formatWechatChatListTime } from '../wechat/chat-list-time.js';
-import { getCallSuspendManager } from '../../phone/call-suspend-manager.js';
+import { getCallSuspendManager } from '../../phone/call-suspend-manager.js?v=20261206-in-phone';
 
 export class PhoneCallView {
     constructor(app) {
@@ -70,7 +70,8 @@ export class PhoneCallView {
                 this.renderIncomingCall(this.currentCaller);
                 break;
             case 'active':
-                this.renderActiveCall(this.currentCaller);
+                if (window.VirtualPhone?.callSuspendManager?.isSuspended(this._callSuspendId)) this.renderMain();
+                else this.renderActiveCall(this.currentCaller);
                 break;
             case 'settings':
                 this.renderSettings();
@@ -2394,7 +2395,7 @@ export class PhoneCallView {
             const input = document.getElementById('phone-call-input');
             const text = String(input?.value || '').trim();
             const isEditing = !!input && document.activeElement === input;
-            const canRestart = !isEditing && text === '' && callPendingUserLines.length > 0 && !isCallSending;
+            const canRestart = !phoneInput?.closest('[inert]') && !isEditing && text === '' && callPendingUserLines.length > 0 && !isCallSending;
             if (!canRestart) {
                 if (isEditing && !isCallSending) {
                     setCallStatus('green');
@@ -2448,7 +2449,7 @@ export class PhoneCallView {
 
                 updateRegenBtn();
 
-                if (this.app.storage.get('phone-call-auto-tts') && bubbles.length) {
+                if (!messagesDiv.closest('[inert]') && this.app.storage.get('phone-call-auto-tts') && bubbles.length) {
                     await this.playTTS(bubbles, callerName);
                 }
 
@@ -2664,7 +2665,8 @@ export class PhoneCallView {
                 this.stopTTS();
             },
             resume: () => {
-                if (this.currentView !== 'active' || this.currentCaller !== callerName) return;
+                this.currentView = 'active';
+                this.currentCaller = callerName;
                 this.callTimer = setInterval(() => {
                     this.callDuration++;
                     const minutes = Math.floor(this.callDuration / 60).toString().padStart(2, '0');
@@ -2675,6 +2677,7 @@ export class PhoneCallView {
                 if (callPendingUserLines.length > 0) restartCallPendingTimerIfNeeded();
             }
         });
+        this._callSuspendId = phoneSuspendId;
         document.getElementById('phone-call-suspend')?.addEventListener('click', () => phoneSuspendManager.suspend(phoneSuspendId));
 
         // 挂断

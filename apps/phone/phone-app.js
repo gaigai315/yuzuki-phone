@@ -13,7 +13,7 @@
 // 通话APP控制器（单例模式）
 // ========================================
 import { PhoneCallData } from './phone-data.js';
-import { PhoneCallView } from './phone-view.js';
+import { PhoneCallView } from './phone-view.js?v=20261206-call-suspend';
 
 export class PhoneApp {
     constructor(phoneShell, storage) {

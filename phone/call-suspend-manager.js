@@ -18,36 +18,9 @@ const CALL_TYPES = Object.freeze({
     }
 });
 
-function getRoot() {
-    let root = document.getElementById(SUSPEND_ROOT_ID);
-    if (root) return root;
-    root = document.createElement('div');
-    root.id = SUSPEND_ROOT_ID;
-    root.setAttribute('aria-live', 'polite');
-    (document.body || document.documentElement).appendChild(root);
-    return root;
-}
-
 export class CallSuspendManager {
     constructor() {
         this.active = null;
-        this.button = null;
-        this.panelOpen = true;
-        this._visibilityBound = false;
-        this._bindPanelVisibility();
-        if (typeof window !== 'undefined') {
-            window.addEventListener('resize', () => this._syncButton(), { passive: true });
-            window.visualViewport?.addEventListener?.('resize', () => this._syncButton(), { passive: true });
-        }
-    }
-
-    _bindPanelVisibility() {
-        if (this._visibilityBound || typeof window === 'undefined') return;
-        this._visibilityBound = true;
-        window.addEventListener('phone:panelVisibility', event => {
-            this.panelOpen = event?.detail?.open !== false;
-            this._syncButton();
-        });
     }
 
     register(options = {}) {
@@ -62,80 +35,81 @@ export class CallSuspendManager {
             resume: typeof options.resume === 'function' ? options.resume : () => {},
             suspended: false
         };
-        this._ensureButton();
-        this._syncButton();
         return this.active.id;
-    }
-
-    _ensureButton() {
-        const root = getRoot();
-        if (this.button?.isConnected) return;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'phone-call-suspend-button';
-        button.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            this.resume();
-        });
-        root.appendChild(button);
-        this.button = button;
-    }
-
-    _syncButton() {
-        const button = this.button;
-        const active = this.active;
-        if (!button) return;
-        if (!active || !active.suspended || !this.panelOpen) {
-            button.hidden = true;
-            return;
-        }
-        const config = CALL_TYPES[active.type];
-        button.hidden = false;
-        button.className = `phone-call-suspend-button ${config.className}`;
-        button.title = `继续${config.label}`;
-        button.setAttribute('aria-label', `继续${config.label}`);
-        button.innerHTML = `<i class="fa-solid ${config.icon}" aria-hidden="true"></i><span class="phone-call-suspend-pulse"></span>`;
-        const panel = document.querySelector('#phone-panel');
-        const panelRect = panel?.getBoundingClientRect?.();
-        if (panelRect?.width > 0 && panelRect?.height > 0) {
-            button.style.right = `${Math.max(0, window.innerWidth - panelRect.right)}px`;
-            button.style.top = `${Math.max(0, panelRect.top + panelRect.height * 0.42)}px`;
-        } else {
-            button.style.right = '0px';
-            button.style.top = '42%';
-        }
     }
 
     suspend(id = '') {
         const active = this.active;
         if (!active || (id && active.id !== id) || active.suspended) return false;
+        const { screen } = active.phoneShell || {};
+        const layer = screen?.querySelector('.view-stack-container > .phone-view-current');
+        const home = window.VirtualPhone?.home;
+        if (layer?.dataset.viewId !== active.viewId || !home) return false;
+
+        const root = screen.ownerDocument.createElement('div');
+        root.id = SUSPEND_ROOT_ID;
+        const config = CALL_TYPES[active.type];
+        const button = screen.ownerDocument.createElement('button');
+        button.type = 'button';
+        button.className = `phone-call-suspend-button ${config.className}`;
+        button.title = `继续${config.label}`;
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('data-no-swipe-back', '');
+        button.innerHTML = `<i class="fa-solid ${config.icon}" aria-hidden="true"></i><span class="phone-call-suspend-pulse" aria-hidden="true"></span>`;
+        button.addEventListener('pointerdown', () => active.phoneShell.releaseHomeTapGuard?.());
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resume(active.id);
+        });
+        root.append(button);
+        screen.append(root);
+        active.root = root;
+        active.layer = layer;
         active.suspended = true;
         active.pause();
+        // Keep the live DOM and event handlers outside the navigation stack while browsing.
+        layer.classList.remove('phone-view-current');
+        layer.style.display = 'none';
+        layer.inert = true;
+        root.append(layer);
         try {
-            window.VirtualPhone?.home?.render?.();
+            home.render();
         } catch (error) {
             console.warn('[VirtualPhone] 收起通话页面失败:', error);
+            this.resume(active.id);
+            return false;
         }
-        this._syncButton();
+        window.dispatchEvent(new CustomEvent('phone:callViewChanged', { detail: { appId: null } }));
         return true;
     }
 
     resume(id = '') {
         const active = this.active;
         if (!active || (id && active.id !== id) || !active.suspended) return false;
-        const restored = active.phoneShell?.restoreView?.(active.viewId);
-        if (!restored) return false;
+        const { phoneShell, layer, root } = active;
+        const stack = phoneShell.screen?.querySelector('.view-stack-container');
+        if (!stack?.isConnected || !root.isConnected) {
+            this.clear(active.id);
+            return false;
+        }
+        stack.append(layer);
+        phoneShell.setContent(layer.dataset.rawHtml, active.viewId);
+        layer.inert = false;
         active.suspended = false;
+        active.layer = null;
+        active.root = null;
+        root.remove();
         active.resume();
-        this._syncButton();
+        window.dispatchEvent(new CustomEvent('phone:callViewChanged', {
+            detail: { appId: active.type === 'phone' ? 'phone' : 'wechat' }
+        }));
         return true;
     }
 
     clear(id = '') {
         if (id && this.active?.id !== id) return;
+        this.active?.root?.remove();
         this.active = null;
-        if (this.button) this.button.hidden = true;
     }
 
     isSuspended(id = '') {

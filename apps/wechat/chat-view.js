@@ -17,7 +17,7 @@ import { CALL_HANGUP_RULE, parseCallHangupReply } from '../../config/call-hangup
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 import { startCallTimer } from '../../config/call-timer.js?v=20261120-story-offset';
-import { getCallSuspendManager } from '../../phone/call-suspend-manager.js';
+import { getCallSuspendManager } from '../../phone/call-suspend-manager.js?v=20261206-in-phone';
 import { parseWechatFile, formatWechatFile, tokenizeWechatFiles, getWechatFileAppearance } from './file-message.js';
 import { ImageCropper } from '../settings/image-cropper.js';
 import { captureWechatChatSnapshot } from './chat-snapshot.js';
@@ -16221,7 +16221,6 @@ renderChatRoom(chat) {
             : (timeManager
             ? timeManager.getCurrentStoryTime()
             : { time: '21:30', date: '2044年10月28日' }));
-        const callStartEpoch = Date.now() - initialElapsedSeconds * 1000;
         const isGroupCall = contact?.type === 'group';
         const groupParticipants = this._getGroupChatParticipants(contact);
         const groupParticipantsStrip = isGroupCall ? this._renderGroupCallParticipantsStrip(contact) : '';
@@ -16393,7 +16392,7 @@ renderChatRoom(chat) {
             const input = getVideoInput();
             const text = String(input?.value || '').trim();
             const isEditing = !!input && document.activeElement === input;
-            const canRestart = !isEditing && text === '' && videoPendingUserLines.length > 0 && !isVideoSending;
+            const canRestart = !input?.closest('[inert]') && !isEditing && text === '' && videoPendingUserLines.length > 0 && !isVideoSending;
             if (!canRestart) {
                 if (isEditing && !isVideoSending) {
                     setVideoCallStatus('green');
@@ -16740,9 +16739,12 @@ renderChatRoom(chat) {
             },
             resume: () => {
                 if (callEnded) return;
+                this.app.currentChat = contact;
+                window.currentWechatApp = this.app;
                 videoTimer = startCallTimer(document.getElementById('video-timer'), seconds => {
                     videoDuration = seconds;
                 }, undefined, videoDuration);
+                this._wechatCallTimer = videoTimer;
                 if (videoPendingUserLines.length > 0) restartVideoPendingTimerIfNeeded();
             }
         });
@@ -17686,7 +17688,6 @@ ${callTranscript}`;
             : (timeManager
             ? timeManager.getCurrentStoryTime()
             : { time: '21:30', date: '2044年10月28日' }));
-        const callStartEpoch = Date.now() - initialElapsedSeconds * 1000;
         const isGroupCall = contact?.type === 'group';
         const groupParticipants = this._getGroupChatParticipants(contact);
         const groupParticipantsStrip = isGroupCall ? this._renderGroupCallParticipantsStrip(contact) : '';
@@ -17843,7 +17844,7 @@ ${callTranscript}`;
             const input = getVoiceInput();
             const text = String(input?.value || '').trim();
             const isEditing = !!input && document.activeElement === input;
-            const canRestart = !isEditing && text === '' && voicePendingUserLines.length > 0 && !isVoiceSending;
+            const canRestart = !input?.closest('[inert]') && !isEditing && text === '' && voicePendingUserLines.length > 0 && !isVoiceSending;
             if (!canRestart) {
                 if (isEditing && !isVoiceSending) {
                     setVoiceCallStatus('green');
@@ -18187,9 +18188,12 @@ ${callTranscript}`;
             },
             resume: () => {
                 if (callEnded) return;
+                this.app.currentChat = contact;
+                window.currentWechatApp = this.app;
                 callTimer = startCallTimer(document.getElementById('call-timer'), seconds => {
                     callDuration = seconds;
                 }, undefined, callDuration);
+                this._wechatCallTimer = callTimer;
                 if (voicePendingUserLines.length > 0) restartVoicePendingTimerIfNeeded();
             }
         });
@@ -19942,9 +19946,9 @@ ${callTranscript}`;
         delete messagesDiv.dataset.renderingRound;
         const pending = messagesDiv.dataset.pendingSpeech;
         delete messagesDiv.dataset.pendingSpeech;
-        if (pending || window.VirtualPhone?.storage?.get('wechat-call-auto-tts')) {
-            const selected = document.getElementById(messagesDiv.dataset.pendingLine || '');
-            delete messagesDiv.dataset.pendingLine;
+        const selected = document.getElementById(messagesDiv.dataset.pendingLine || '');
+        delete messagesDiv.dataset.pendingLine;
+        if (!messagesDiv.closest?.('[inert]') && (pending || window.VirtualPhone?.storage?.get('wechat-call-auto-tts'))) {
             await this._playCallRound(messagesDiv, roundId, pending === 'regenerate', selected);
         }
     }

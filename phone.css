@@ -10399,15 +10399,15 @@ input:checked + .toggle-slider:before {
 }
 
 /* 通话挂起入口：收起通话后固定在手机右侧，三种通话使用不同颜色和图标。 */
-#phone-call-suspend-root {
-    position: fixed;
+#phone-panel-content .phone-screen > #phone-call-suspend-root {
+    position: absolute;
     inset: 0;
-    z-index: 2147483000;
+    z-index: 30;
     pointer-events: none;
 }
 
-#phone-call-suspend-root .phone-call-suspend-button {
-    position: fixed;
+#phone-panel-content .phone-screen #phone-call-suspend-root > .phone-call-suspend-button {
+    position: absolute;
     top: 42%;
     right: 0;
     width: 44px;
@@ -10420,15 +10420,14 @@ input:checked + .toggle-slider:before {
     justify-content: center;
     color: #fff !important;
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28);
-    pointer-events: auto;
+    pointer-events: auto !important;
+    touch-action: manipulation;
     cursor: pointer;
-    transform: translateX(2px);
-    transition: transform 160ms ease, filter 160ms ease;
+    transition: filter 160ms ease;
 }
 
 #phone-call-suspend-root .phone-call-suspend-button:hover,
 #phone-call-suspend-root .phone-call-suspend-button:focus-visible {
-    transform: translateX(0);
     filter: brightness(1.08);
 }
 
