@@ -54,16 +54,18 @@ test('blank character card fields are treated as empty content', () => {
     }), '');
 });
 
-test('WeChat prompt orders role card, user profile, worldbook, then history boundary', () => {
+test('WeChat prompt orders role card, user profile, tavern history, boundary, then worldbook', () => {
     const roleCardIndex = chatViewSource.indexOf("name: 'SYSTEM (角色卡)'");
     const userProfileIndex = chatViewSource.indexOf("name: 'SYSTEM (用户Persona)'");
     const worldbookIndex = chatViewSource.indexOf("appendWorldbookMessages?.(messages, 'wechat')");
     const historyBoundaryIndex = chatViewSource.indexOf("content: '[Start a new chat]'");
+    const tavernHistoryIndex = chatViewSource.indexOf('messages.push(...collectedContextMessages)');
 
     assert.ok(roleCardIndex >= 0);
     assert.ok(userProfileIndex > roleCardIndex);
-    assert.ok(worldbookIndex > userProfileIndex);
-    assert.ok(historyBoundaryIndex > worldbookIndex);
+    assert.ok(tavernHistoryIndex > userProfileIndex);
+    assert.ok(historyBoundaryIndex > tavernHistoryIndex);
+    assert.ok(worldbookIndex > historyBoundaryIndex);
 });
 
 test('assistant messages from the tavern context keep their original body without a character-name prefix', () => {

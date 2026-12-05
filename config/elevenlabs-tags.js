@@ -24,10 +24,11 @@ const audioCues = new Set([
 ]);
 
 // Recognize compound performance cues while preserving unrelated bracketed text.
-export function hideElevenLabsTags(value = '') {
+export function hideElevenLabsTags(value = '', { callDialogue = false } = {}) {
     return String(value || '').replace(/\[([a-z][a-z ,'’-]*)\](?!\()/gi, (match, text) => {
         const cue = text.toLowerCase().trim();
         const delivery = /\b(?:whispers?|whispering|laughs?|sighs?|breathless|chuckle|voice|tone|accent|singing)\b/.test(cue);
-        return audioCues.has(cue) || delivery ? '' : match;
+        const performanceCue = callDialogue && text !== text.toUpperCase();
+        return audioCues.has(cue) || delivery || performanceCue ? '' : match;
     }).trim();
 }

@@ -1,3 +1,4 @@
+import { callLineStarts, playCallClip } from '../../config/call-audio.js';
 /* ========================================================
  *  柚月小手机 (Yuzuki's Little Phone)
  *  作者 (Author): yuzuki
@@ -1907,11 +1908,11 @@ export class PhoneCallView {
                     // AI消息按行拆分为多个气泡
                     msg.text.split('\n').filter(l => l.trim()).forEach((line, lineIndex) => {
                         const lineText = line.trim();
-                        messagesHtml += `<div class="${cssClass}" data-msg-id="${this._escapeAttr(`${msgId}_${lineIndex}`)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(lineText)}">${this._escapeHtml(hideElevenLabsTags(lineText))}</div>`;
+                        messagesHtml += `<div class="${cssClass}" data-msg-id="${this._escapeAttr(`${msgId}_${lineIndex}`)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(lineText)}">${this._escapeHtml(hideElevenLabsTags(lineText, { callDialogue: true }))}</div>`;
                     });
                 } else {
-                    const ttsAttrs = isUser ? '' : ` data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(msg.text || '')}" data-phone-call-tts-key="${this._escapeAttr(ttsKey)}"`;
-                    messagesHtml += `<div class="${cssClass}"${ttsAttrs}>${this._escapeHtml(isUser ? msg.text : hideElevenLabsTags(msg.text))}</div>`;
+                    const ttsAttrs = isUser ? '' : ` data-phone-round="${this._escapeAttr(msg.roundId || '')}" data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-caller="${this._escapeAttr(record.caller || '')}" data-phone-call-tts-text="${this._escapeAttr(msg.text || '')}" data-phone-call-tts-key="${this._escapeAttr(ttsKey)}"`;
+                    messagesHtml += `<div class="${cssClass}"${ttsAttrs}>${this._escapeHtml(isUser ? msg.text : hideElevenLabsTags(msg.text, { callDialogue: true }))}</div>`;
                 }
             });
         }
@@ -2425,32 +2426,23 @@ export class PhoneCallView {
                 document.getElementById('phone-call-typing')?.remove();
 
                 // 每行一个气泡
-                const bubbleIds = [];
+                const bubbles = [];
+                const roundId = this._buildCallMessageId('round');
                 for (const line of aiLines) {
                     const bubbleId = `phone-ai-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
                     const msgId = this._buildCallMessageId('ai');
                     messagesDiv.insertAdjacentHTML('beforeend',
-                        `<div class="phone-call-message-ai" id="${bubbleId}" data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-tts-text="${this._escapeAttr(line)}">${this._escapeHtml(hideElevenLabsTags(line))}</div>`
+                        `<div class="phone-call-message-ai" id="${bubbleId}" data-phone-round="${roundId}" data-msg-id="${this._escapeAttr(msgId)}" data-phone-call-tts-text="${this._escapeAttr(line)}">${this._escapeHtml(hideElevenLabsTags(line, { callDialogue: true }))}</div>`
                     );
-                    this.chatMessages.push({ _id: msgId, from: callerName, text: line });
-                    bubbleIds.push(bubbleId);
+                    this.chatMessages.push({ _id: msgId, roundId, from: callerName, text: line });
+                    bubbles.push(document.getElementById(bubbleId));
                 }
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
                 updateRegenBtn();
 
-                // 自动TTS：逐条播放
-                const autoTTS = this.app.storage.get('phone-call-auto-tts');
-                if (autoTTS) {
-                    for (let i = 0; i < aiLines.length; i++) {
-                        const bubble = document.getElementById(bubbleIds[i]);
-                        if (bubble) {
-                            await this.playTTS(aiLines[i], bubble, {
-                                caller: callerName,
-                                messageId: String(bubble.dataset?.msgId || bubble.id || '').trim()
-                            });
-                        }
-                    }
+                if (this.app.storage.get('phone-call-auto-tts') && bubbles.length) {
+                    await this.playTTS(bubbles, callerName);
                 }
 
             } catch (error) {
@@ -3008,6 +3000,7 @@ export class PhoneCallView {
     // ========================================
     stopTTS() {
         this.currentTtsRound = null;
+        this._finishCallSpeech?.();
         if (this.audioPlayer) {
             this.audioPlayer.pause();
             this.audioPlayer.src = '';
@@ -3175,32 +3168,6 @@ export class PhoneCallView {
         }
     }
 
-    _getPersistedPhoneCallTtsCache(parts = {}) {
-        const key = this._getPhoneCallTtsStorageKey(parts);
-        return String(this.app?.storage?.get?.(key, '') || '').trim();
-    }
-
-    _getPersistedPhoneCallTtsCacheByKey(key = '') {
-        const safeKey = String(key || '').trim();
-        if (!safeKey) return '';
-        return String(this.app?.storage?.get?.(safeKey, '') || '').trim();
-    }
-
-    async _storePersistedPhoneCallTtsCache(parts = {}, audioUrl = '') {
-        const dataUrl = await this._blobUrlToDataUrl(audioUrl);
-        if (!dataUrl || !dataUrl.startsWith('data:audio/')) return;
-        const key = this._getPhoneCallTtsStorageKey(parts);
-        await this.app?.storage?.set?.(key, dataUrl);
-    }
-
-    async _storePersistedPhoneCallTtsCacheByKey(key = '', audioUrl = '') {
-        const safeKey = String(key || '').trim();
-        if (!safeKey) return;
-        const dataUrl = await this._blobUrlToDataUrl(audioUrl);
-        if (!dataUrl || !dataUrl.startsWith('data:audio/')) return;
-        await this.app?.storage?.set?.(safeKey, dataUrl);
-    }
-
     _removePersistedPhoneCallTtsCache(parts = {}) {
         const key = this._getPhoneCallTtsStorageKey(parts);
         this.app?.storage?.remove?.(key);
@@ -3241,6 +3208,7 @@ export class PhoneCallView {
         if (!messagesDiv || messagesDiv._phoneCallTtsBound) return;
         messagesDiv._phoneCallTtsBound = true;
         messagesDiv.addEventListener('click', async (e) => {
+            if (e.target.closest('.phone-call-actions, .phone-call-msg-delete-btn')) return;
             const suppressUntil = Number.parseInt(String(messagesDiv.dataset.phoneCallSuppressClickUntil || '0'), 10) || 0;
             if (Date.now() < suppressUntil) {
                 e.preventDefault();
@@ -3248,108 +3216,100 @@ export class PhoneCallView {
                 return;
             }
             const bubble = e.target.closest('.phone-call-message-ai');
-            if (!bubble) return;
+            if (!bubble || bubble.querySelector('.phone-call-actions')) return;
 
-            if (this.currentPlayingBubble === bubble && !this.audioPlayer.paused) {
+            if (this._singleCallBubble === bubble && this.currentPlayingBubble === bubble && !this.audioPlayer.paused) {
                 this.stopTTS();
                 return;
             }
 
-            const allBubbles = Array.from(messagesDiv.querySelectorAll('.phone-call-message-ai'));
-            const startIndex = allBubbles.indexOf(bubble);
-            if (startIndex < 0) return;
-
-            const roundId = `manual_${Date.now()}`;
-            this.currentTtsRound = roundId;
-            for (let i = startIndex; i < allBubbles.length; i++) {
-                if (this.currentTtsRound !== roundId) break;
-                const targetBubble = allBubbles[i];
-                const text = String(targetBubble.dataset?.phoneCallTtsText || targetBubble.textContent || '').trim();
-                if (!text) continue;
-                await this.playTTS(text, targetBubble, {
-                    caller: String(targetBubble.dataset?.phoneCallCaller || this.currentCaller || '').trim(),
-                    messageId: String(targetBubble.dataset?.msgId || targetBubble.id || '').trim(),
-                    storageKey: String(targetBubble.dataset?.phoneCallTtsKey || '').trim()
-                });
-            }
+            await this.playTTS(this._getCallRoundBubbles(messagesDiv, bubble), bubble.dataset.phoneCallCaller || this.currentCaller, bubble);
         });
     }
 
-    async playTTS(text, bubble, options = {}) {
+    _getCallRoundBubbles(messagesDiv, bubble) {
+        const roundId = bubble.dataset.phoneRound;
+        return roundId ? Array.from(messagesDiv.querySelectorAll('.phone-call-message-ai'))
+            .filter(item => item.dataset.phoneRound === roundId) : [bubble];
+    }
+
+    async playTTS(bubbles, caller, selected = null, regenerate = false) {
+        this.stopTTS();
+        this._singleCallBubble = selected;
+        const token = Symbol();
+        this.currentTtsRound = token;
         await this._ensurePhoneWechatDataLoaded();
-        const ttsManager = window.VirtualPhone?.ttsManager;
-        const callerName = String(options.caller || this.currentCaller || '').trim();
-        const messageId = String(options.messageId || bubble?.dataset?.msgId || bubble?.id || '').trim();
-        const explicitStorageKey = String(options.storageKey || bubble?.dataset?.phoneCallTtsKey || '').trim();
-        const ttsConfig = this._resolveCallerTtsVoice(callerName, { allowGlobalFallback: true });
-        const voice = String(ttsConfig?.voice || '').trim();
-        const provider = String(ttsConfig?.provider || '').trim();
-        const textToSpeak = String(text || '').trim();
-
-        if (!ttsManager) {
-            console.warn('📞 [TTS] ttsManager 未初始化');
-            return;
-        }
-        if (!textToSpeak) return;
-
+        if (this.currentTtsRound !== token || !bubbles.every(b => b?.isConnected)) return;
+        const manager = window.VirtualPhone?.ttsManager;
+        if (!manager) return;
+        const { provider, voice } = this._resolveCallerTtsVoice(caller, { allowGlobalFallback: true });
+        const lines = bubbles.map(b => b.dataset.phoneCallTtsText || b.textContent);
+        const ids = bubbles.map(b => b.dataset.msgId);
+        const text = lines.join('\n');
+        const parts = { bubbleId: ids.join('|'), caller, provider, voice, text };
+        const key = this._getPhoneCallTtsStorageKey(parts);
+        // Older transcripts store a single line's original voice/cache key.
+        const previousKey = bubbles[0].dataset.phoneCallTtsKey;
+        const previous = previousKey && this.app.storage.get(previousKey);
+        const sameRecording = previous?.text === text && previous?.bubbleId === parts.bubbleId;
+        const legacyLine = bubbles.length === 1 && !bubbles[0].dataset.phoneRound && typeof previous === 'string';
+        const storageKey = !regenerate && (sameRecording || legacyLine) ? previousKey : key;
         try {
-            // 停止之前播放的
-            if (this.currentPlayingBubble) {
-                this.currentPlayingBubble.classList.remove('voice-playing');
-            }
-
-            const cacheKey = this._buildPhoneCallTtsCacheKey({
-                bubbleId: messageId,
-                caller: callerName,
-                provider,
-                voice,
-                text: textToSpeak
-            });
-            const persistedParts = {
-                bubbleId: messageId,
-                caller: callerName,
-                provider,
-                voice,
-                text: textToSpeak
-            };
-            const storageKey = explicitStorageKey || this._getPhoneCallTtsStorageKey(persistedParts);
-            let blobUrl = this._phoneCallTtsCache.get(cacheKey) || '';
-            if (blobUrl) {
-                this._touchPhoneCallTtsCacheKey(cacheKey);
-            } else {
-                blobUrl = this._getPersistedPhoneCallTtsCacheByKey(storageKey);
-                if (!blobUrl) {
-                    blobUrl = await ttsManager.requestTTS(textToSpeak, { provider: provider || undefined, voice: voice || undefined });
-                    this._storePersistedPhoneCallTtsCacheByKey(storageKey, blobUrl);
+            let url = this._phoneCallTtsCache.get(storageKey);
+            const saved = this.app.storage.get(storageKey);
+            let starts = saved?.starts || bubbles[0]._phoneCallStarts || null;
+            url ||= typeof saved === 'string' ? saved : saved?.audio;
+            if (regenerate || !url) {
+                if (this._pendingCallClip?.key !== storageKey) {
+                    const promise = (async () => {
+                        let timing = null;
+                        const audio = await manager.requestTTS(text, { provider, voice,
+                            onAlignment: lines.length > 1 ? alignment => { timing = callLineStarts(lines, alignment); } : undefined
+                        });
+                        const data = await this._blobUrlToDataUrl(audio);
+                        if (data) {
+                            try {
+                                await this.app.storage.set(storageKey, { audio: data, starts: timing, text, bubbleId: parts.bubbleId });
+                            } catch (error) {
+                                console.warn('通话录音仅缓存在当前页面', error);
+                            }
+                        }
+                        this._storePhoneCallTtsCache(storageKey, audio);
+                        return { url: audio, starts: timing };
+                    })();
+                    this._pendingCallClip = { key: storageKey, promise };
                 }
-                this._storePhoneCallTtsCache(cacheKey, blobUrl);
+                const pending = this._pendingCallClip;
+                try {
+                    ({ url, starts } = await pending.promise);
+                } finally {
+                    if (this._pendingCallClip === pending) this._pendingCallClip = null;
+                }
             }
-            if (bubble) bubble.dataset.phoneCallTtsKey = storageKey;
-            const targetMsg = this.chatMessages.find(msg => String(msg?._id || '').trim() === messageId);
-            if (targetMsg) targetMsg._ttsCacheKey = storageKey;
-
-            // 播放并等待播放完毕
-            this.audioPlayer.src = blobUrl;
-            this.currentPlayingBubble = bubble;
-            if (bubble) bubble.classList.add('voice-playing');
-
-            await new Promise((resolve, reject) => {
-                this.audioPlayer.onended = () => {
-                    if (bubble) bubble.classList.remove('voice-playing');
-                    this.currentPlayingBubble = null;
-                    resolve();
-                };
-                this.audioPlayer.onerror = (e) => {
-                    if (bubble) bubble.classList.remove('voice-playing');
-                    this.currentPlayingBubble = null;
-                    resolve();
-                };
-                this.audioPlayer.play().catch(() => resolve());
+            if (this.currentTtsRound !== token || !bubbles.every(b => b.isConnected)) return;
+            bubbles[0]._phoneCallStarts = starts;
+            for (const bubble of bubbles) {
+                bubble.dataset.phoneCallTtsKey = storageKey;
+                const message = this.chatMessages.find(msg => msg._id === bubble.dataset.msgId);
+                if (message) message._ttsCacheKey = storageKey;
+            }
+            const weights = lines.map(line => Math.max(1, hideElevenLabsTags(line, { callDialogue: true }).length));
+            const total = weights.reduce((sum, value) => sum + value, 0);
+            let elapsed = 0;
+            const fractions = weights.map(weight => {
+                const fraction = elapsed / total;
+                elapsed += weight;
+                return fraction;
             });
-
+            await playCallClip({
+                player: this.audioPlayer, clip: { url, ids, starts, fractions }, bubbles,
+                onlyLine: selected ? bubbles.indexOf(selected) : null,
+                onReady: finish => { this._finishCallSpeech = finish; },
+                onActive: bubble => { this.currentPlayingBubble = bubble; },
+                onFinish: () => { this._finishCallSpeech = null; this.currentPlayingBubble = null; }
+            });
         } catch (error) {
-            console.error('TTS Error:', error);
-            if (bubble) bubble.classList.remove('voice-playing');
+            if (this.currentTtsRound === token) this.app.phoneShell.showNotification('通话语音生成失败', error.message, '⚠️');
         }
     }
 
@@ -3784,7 +3744,7 @@ export class PhoneCallView {
         const root = scope && typeof scope.querySelectorAll === 'function'
             ? scope
             : (document.querySelector('.phone-view-current .phone-call-active') || document);
-        root.querySelectorAll?.('.phone-call-msg-delete-btn').forEach(btn => btn.remove());
+        root.querySelectorAll?.('.phone-call-msg-delete-btn, .phone-call-actions').forEach(btn => btn.remove());
     }
 
     _bindCallMessageDeleteEvents(messagesDiv, { onChanged } = {}) {
@@ -3843,7 +3803,39 @@ export class PhoneCallView {
             deleteBtn.addEventListener('click', executeDelete);
 
             bubble.style.position = 'relative';
-            bubble.appendChild(deleteBtn);
+            if (!bubble.matches('.phone-call-message-ai')) {
+                bubble.appendChild(deleteBtn);
+                return;
+            }
+            const menu = document.createElement('div');
+            menu.className = 'phone-call-actions';
+            for (const [action, label] of [['edit', '编辑'], ['replay', '重听'], ['generate', '重新生成']]) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = label;
+                button.onclick = event => {
+                    event.stopPropagation();
+                    menu.remove();
+                    if (action === 'edit') {
+                        const message = this.chatMessages.find(msg => msg._id === msgId);
+                        if (!message) return;
+                        const updated = window.prompt('编辑通话对白', message.text)?.trim();
+                        if (!updated || updated === message.text) return;
+                        this.stopTTS();
+                        message.text = updated;
+                        delete message._ttsCacheKey;
+                        delete bubble.dataset.phoneCallTtsKey;
+                        bubble.dataset.phoneCallTtsText = updated;
+                        bubble.textContent = hideElevenLabsTags(updated, { callDialogue: true });
+                        return;
+                    }
+                    void this.playTTS(this._getCallRoundBubbles(messagesDiv, bubble), this.currentCaller, null, action === 'generate');
+                };
+                menu.append(button);
+            }
+            deleteBtn.textContent = '删除';
+            menu.append(deleteBtn);
+            bubble.append(menu);
         };
 
         const startPress = (bubble, x, y) => {
@@ -3878,7 +3870,7 @@ export class PhoneCallView {
 
         messagesDiv.addEventListener('touchstart', (e) => {
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble)) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
             if (!e.touches || e.touches.length === 0) return;
             const t = e.touches[0];
             startPress(bubble, t.clientX, t.clientY);
@@ -3899,7 +3891,7 @@ export class PhoneCallView {
         messagesDiv.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble)) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
             startPress(bubble, e.clientX, e.clientY);
         });
 
@@ -3912,7 +3904,7 @@ export class PhoneCallView {
 
         messagesDiv.addEventListener('contextmenu', (e) => {
             const bubble = e.target?.closest?.('.phone-call-message-ai, .phone-call-message-user');
-            if (!bubble || !messagesDiv.contains(bubble)) return;
+            if (!bubble || !messagesDiv.contains(bubble) || e.target.closest('.phone-call-actions')) return;
             e.preventDefault();
             e.stopPropagation();
             messagesDiv.dataset.phoneCallSuppressClickUntil = String(Date.now() + 500);
