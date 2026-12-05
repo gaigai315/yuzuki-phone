@@ -19888,14 +19888,15 @@ ${callTranscript}`;
         }
     }
 
-    async _playCallRound(messagesDiv, roundId, regenerate = false, selected = null) {
+    async _playCallRound(messagesDiv, roundId, regenerate = false, selected = null, restart = false) {
         if (messagesDiv.dataset.renderingRound === roundId) {
             messagesDiv.dataset.pendingLine = selected?.id || '';
             messagesDiv.dataset.pendingSpeech = regenerate ? 'regenerate' : 'play';
             return;
         }
+        if (!regenerate && !restart && this.currentTtsRound?.id === roundId && this.currentTtsRound.selected === selected) return;
         this.stopWechatCallTTS();
-        const round = { id: roundId };
+        const round = { id: roundId, selected };
         this.currentTtsRound = round;
         const groups = [];
         for (const bubble of messagesDiv.querySelectorAll('.wechat-call-ai-bubble')) {
@@ -20015,6 +20016,7 @@ ${callTranscript}`;
         await playCallClip({
             player: this.audioPlayer, clip, bubbles, onlyLine,
             avatar: bubble?.closest('.wechat-content')?.querySelector('.wechat-call-speaking-avatar'),
+            onActive: active => { this.currentPlayingCallMsgId = active?.id || bubble?.id || null; },
             readLevels: (url, signal) => this._readCallSpeechLevels(url, signal),
             onReady: finish => { this._finishCallSpeech = finish; },
             onFinish: () => {
@@ -20110,7 +20112,7 @@ ${callTranscript}`;
                     menuEl.remove();
 
                     if (action === 'regenerate' || action === 'replay') {
-                        void this._playCallRound(messagesDiv, bubbleEl.dataset.roundId, action === 'regenerate');
+                        void this._playCallRound(messagesDiv, bubbleEl.dataset.roundId, action === 'regenerate', null, action === 'replay');
                     } else if (action === 'delete') {
                         // 隐藏气泡并打上删除标记
                         bubbleEl.closest('.call-msg-row').style.display = 'none';

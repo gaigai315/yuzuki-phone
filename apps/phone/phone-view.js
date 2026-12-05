@@ -3233,10 +3233,13 @@ export class PhoneCallView {
             .filter(item => item.dataset.phoneRound === roundId) : [bubble];
     }
 
-    async playTTS(bubbles, caller, selected = null, regenerate = false) {
+    async playTTS(bubbles, caller, selected = null, regenerate = false, restart = false) {
+        if (!regenerate && !restart && this.currentTtsRound?.selected === selected
+            && this.currentTtsRound.bubbles?.length === bubbles.length
+            && bubbles.every((bubble, index) => this.currentTtsRound.bubbles[index] === bubble)) return;
         this.stopTTS();
         this._singleCallBubble = selected;
-        const token = Symbol();
+        const token = { bubbles, selected };
         this.currentTtsRound = token;
         await this._ensurePhoneWechatDataLoaded();
         if (this.currentTtsRound !== token || !bubbles.every(b => b?.isConnected)) return;
@@ -3310,6 +3313,8 @@ export class PhoneCallView {
             });
         } catch (error) {
             if (this.currentTtsRound === token) this.app.phoneShell.showNotification('通话语音生成失败', error.message, '⚠️');
+        } finally {
+            if (this.currentTtsRound === token) this.currentTtsRound = null;
         }
     }
 
@@ -3829,7 +3834,7 @@ export class PhoneCallView {
                         bubble.textContent = hideElevenLabsTags(updated, { callDialogue: true });
                         return;
                     }
-                    void this.playTTS(this._getCallRoundBubbles(messagesDiv, bubble), this.currentCaller, null, action === 'generate');
+                    void this.playTTS(this._getCallRoundBubbles(messagesDiv, bubble), this.currentCaller, null, action === 'generate', action === 'replay');
                 };
                 menu.append(button);
             }
