@@ -11396,7 +11396,9 @@ renderChatRoom(chat) {
 
                 const pendingUserMessages = messages
                     .slice(lastAssistantIndex + 1)
-                    .filter(m => isMyMessage(m));
+                    .filter(m => isMyMessage(m))
+                    // 通话记录属于已经发生的微信消息，保留在历史时间线中，不能并入本轮用户输入。
+                    .filter(m => m?.type !== 'call_record' && m?.type !== 'call_text');
 
                 const combinedMessage = pendingUserMessages
                     .map(m => String(this._formatMessageContentForPrompt(m, this.app.wechatData.getChatList().find(c => c.id === chatId)) || '').trim())
