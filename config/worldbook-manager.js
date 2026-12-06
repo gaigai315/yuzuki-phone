@@ -794,13 +794,16 @@ export class WorldbookManager {
                 || a.name.localeCompare(b.name, 'zh-Hans-CN'));
             const savedQuery = safeString(container.dataset.phoneWorldbookSearchQuery);
             const sourceRows = displaySources.map((source) => `
-                <button class="phone-worldbook-source-row phone-worldbook-route-book" type="button">
+                <div class="phone-worldbook-source-row phone-worldbook-route-book" role="button" tabindex="0">
                     <span class="phone-worldbook-source-copy">
                         <span class="phone-worldbook-source-name">${escapeHtml(source.name)}</span>
                         <span class="phone-worldbook-source-meta"></span>
                     </span>
-                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                </button>
+                    <span class="phone-worldbook-source-actions">
+                        <button class="phone-worldbook-source-select-all" type="button">全选</button>
+                        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                    </span>
+                </div>
             `).join('');
             container.innerHTML = `
                 <div class="phone-worldbook-settings-controls">
@@ -921,7 +924,7 @@ export class WorldbookManager {
             applyNameSearch();
 
             for (const [source, row] of rowsBySource) {
-                row.addEventListener('click', async () => {
+                const openEntries = async () => {
                     if (!isCurrent()) return;
                     row.disabled = true;
                     const meta = row.querySelector('.phone-worldbook-source-meta');
@@ -939,6 +942,25 @@ export class WorldbookManager {
                             row.disabled = false;
                         }
                     }
+                };
+                row.addEventListener('click', (event) => {
+                    if (event.target.closest('.phone-worldbook-source-select-all')) return;
+                    openEntries();
+                });
+                row.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openEntries();
+                    }
+                });
+                row.querySelector('.phone-worldbook-source-select-all')?.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    this.openSourceAppDialog(container.closest('.settings-app'), source, scopeKey, usageBySource.get(source), isCurrent)
+                        .then(() => {
+                            if (!isCurrent()) return;
+                            usageBySource.set(source, this._getSourceUsage(source, readUsage(), selections));
+                            updateRows(getTokens());
+                        });
                 });
             }
         } catch (error) {
@@ -946,6 +968,52 @@ export class WorldbookManager {
             console.warn(`[WorldbookManager] 世界书列表渲染失败:`, error);
             container.innerHTML = '<div class="phone-worldbook-status is-error">世界书读取失败，请稍后重试。</div>';
         }
+    }
+
+    async openSourceAppDialog(host, source, scopeKey, usage, isCurrent) {
+        const loaded = await this._loadWorldContent(source, isCurrent);
+        if (!loaded || !isCurrent()) return;
+        const apps = Object.entries(WORLDBOOK_APPS);
+        const modal = document.createElement('div');
+        modal.className = 'phone-worldbook-entry-modal';
+        modal.innerHTML = `
+            <button class="phone-worldbook-entry-backdrop" type="button" data-action="cancel" aria-label="关闭"></button>
+            <section class="phone-worldbook-entry-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(source.name)}应用范围">
+                <header class="phone-worldbook-entry-head"><div class="phone-worldbook-entry-heading"><h3>${escapeHtml(source.name)}</h3><span class="phone-worldbook-entry-count">整本世界书</span></div><button class="phone-worldbook-entry-close" type="button" data-action="cancel" aria-label="关闭">×</button></header>
+                <div class="phone-worldbook-source-app-dialog-copy">选择这本世界书要应用到哪些 App</div>
+                <fieldset class="phone-worldbook-source-apps" aria-label="${escapeHtml(source.name)}的使用范围">
+                    <label class="phone-worldbook-source-app-all"><input type="checkbox" class="phone-worldbook-source-app-select-all"> 全部 App</label>
+                    ${apps.map(([key, name]) => `<label><input type="checkbox" class="phone-worldbook-source-app-choice" value="${key}"> ${name}</label>`).join('')}
+                </fieldset>
+                <footer class="phone-worldbook-entry-actions"><button type="button" class="phone-worldbook-entry-cancel" data-action="cancel">取消</button><button type="button" class="phone-worldbook-entry-confirm" data-action="confirm">保存</button></footer>
+            </section>`;
+        host.appendChild(modal);
+        const all = modal.querySelector('.phone-worldbook-source-app-select-all');
+        const choices = [...modal.querySelectorAll('.phone-worldbook-source-app-choice')];
+        const entryTargets = loaded.allEntries.map((entry) => usage.get(entry.uid) || []);
+        const allEntriesShared = entryTargets.length > 0 && entryTargets.every((targets) => targets.includes(SHARED_USAGE));
+        const current = new Set(apps.map(([key]) => key));
+        if (!allEntriesShared) {
+            current.clear();
+            for (const [key] of apps) {
+                if (entryTargets.length > 0 && entryTargets.every((targets) => targets.includes(key))) current.add(key);
+            }
+        }
+        choices.forEach((choice) => { choice.checked = current.has(choice.value); });
+        const sync = () => { const count = choices.filter((choice) => choice.checked).length; all.checked = count === choices.length; all.indeterminate = count > 0 && count < choices.length; };
+        all.addEventListener('change', () => { choices.forEach((choice) => { choice.checked = all.checked; }); sync(); });
+        choices.forEach((choice) => choice.addEventListener('change', sync));
+        sync();
+        return new Promise((resolve) => {
+            const close = () => { modal.remove(); resolve(); };
+            modal.querySelectorAll('[data-action="cancel"]').forEach((button) => button.addEventListener('click', close));
+            modal.querySelector('[data-action="confirm"]').addEventListener('click', async () => {
+                const targets = all.checked ? [SHARED_USAGE] : choices.filter((choice) => choice.checked).map((choice) => choice.value);
+                const changes = loaded.allEntries.map((entry) => [entry.uid, targets]);
+                try { if (changes.length) await this._saveSourceUsage(scopeKey, source, changes); close(); }
+                catch (error) { console.warn('[WorldbookManager] 保存整本世界书范围失败:', error); }
+            });
+        });
     }
 
     async openEntryUsageDialog(host, source, scopeKey, usage, isCurrent, appKey) {

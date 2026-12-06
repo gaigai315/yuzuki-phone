@@ -1477,7 +1477,7 @@ export class SettingsApp {
                         word-break: break-word !important;
                         overflow-wrap: anywhere !important;
                     }
-                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-api-stream-checkbox):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice) {
+                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-api-stream-checkbox):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice) {
                         -webkit-appearance: checkbox !important;
                         appearance: auto !important;
                         opacity: 1 !important;

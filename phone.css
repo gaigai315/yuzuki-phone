@@ -3632,7 +3632,7 @@ input:checked + .toggle-slider:before {
    防止酒馆主题/其他插件覆盖 checkbox 与 switch 外观
    ======================================== */
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-api-stream-checkbox) {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox) {
     -webkit-appearance: checkbox !important;
     appearance: auto !important;
     position: relative !important;
@@ -3660,17 +3660,17 @@ input:checked + .toggle-slider:before {
     vertical-align: middle !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-api-stream-checkbox):checked {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):checked {
     -webkit-appearance: checkbox !important;
     appearance: auto !important;
     accent-color: #30c46b !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-api-stream-checkbox)::after {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox)::after {
     content: none !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-api-stream-checkbox):checked::after {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):checked::after {
     content: none !important;
 }
 
@@ -8686,7 +8686,8 @@ input:checked + .toggle-slider:before {
 }
 
 #phone-panel-content .phone-screen .phone-worldbook-route-book {
-    grid-template-columns: minmax(0, 1fr) 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     width: 100%;
     margin: 0 0 5px;
     padding: 8px 12px;
@@ -8696,6 +8697,53 @@ input:checked + .toggle-slider:before {
     color: inherit;
     text-align: left;
     cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-select-all {
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid rgba(90, 103, 118, 0.28);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.72);
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-app-dialog-copy {
+    margin: 0 0 8px;
+    color: #59616b;
+    font-size: 12px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+    gap: 4px 8px;
+    margin: 0 0 12px;
+    padding: 6px 8px;
+    border: 1px solid #e0e3e7;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-apps label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    color: #24272c !important;
+}
+
+#phone-panel-content .phone-screen .phone-worldbook-source-app-all {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid #e0e3e7;
 }
 
 #phone-panel-content .phone-screen .phone-worldbook-route-book .phone-worldbook-source-meta {
