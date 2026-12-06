@@ -14205,17 +14205,8 @@ renderChatRoom(chat) {
         const duration = Number(snapshot?.duration || 0) > 0 ? this._formatMusicListenTime(Number(snapshot.duration)) : '';
         const lyric = String(snapshot?.lyric || '').trim();
         const translation = String(snapshot?.lyricTranslation || '').trim();
-        const around = Array.isArray(snapshot?.lyricAround)
-            ? snapshot.lyricAround.map(item => String(item || '').trim()).filter(Boolean)
-            : [];
         const lyricWindow = Array.isArray(snapshot?.lyricWindow)
             ? snapshot.lyricWindow.map(item => String(item || '').trim()).filter(Boolean)
-            : [];
-        const playlistSongs = Array.isArray(snapshot?.playlistSongs)
-            ? snapshot.playlistSongs.map(item => String(item || '').trim()).filter(Boolean)
-            : [];
-        const favoriteSongs = Array.isArray(snapshot?.favoriteSongs)
-            ? snapshot.favoriteSongs.map(item => String(item || '').trim()).filter(Boolean)
             : [];
         const otherName = String(session.contactName || targetChat.name || '对方').trim();
 
@@ -14228,14 +14219,10 @@ renderChatRoom(chat) {
         ];
 
         if (lyric) lines.push(`当前唱到的歌词：${lyric}${translation ? `（${translation}）` : ''}`);
-        if (around.length > 0) lines.push(`附近歌词节选：${around.join(' / ')}`);
         if (lyricWindow.length > 0) {
-            lines.push('预计AI回复时段歌词节选（当前播放点后约40-80秒）：');
+            lines.push('当前播放位置前后十句歌词：');
             lyricWindow.forEach(item => lines.push(`- ${item}`));
         }
-        if (playlistSongs.length > 0) lines.push(`用户普通歌单：${playlistSongs.join('；')}`);
-        if (favoriteSongs.length > 0) lines.push(`用户收藏歌单：${favoriteSongs.join('；')}`);
-        lines.push('后续微信回复必须知道双方正在一起听这首歌，可以自然提及歌曲、歌手、当前歌词或播放位置，但不要机械复述这段系统说明。');
 
         return lines.join('\n');
     }

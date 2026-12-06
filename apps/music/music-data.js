@@ -678,18 +678,9 @@ export class MusicData {
             lyricIndex = nextIndex === -1 ? lyrics.length - 1 : Math.max(0, nextIndex - 1);
         }
         const lyricLine = lyricIndex >= 0 ? lyrics[lyricIndex] : null;
-        const aroundLyrics = lyricIndex >= 0
-            ? lyrics.slice(Math.max(0, lyricIndex - 1), Math.min(lyrics.length, lyricIndex + 2))
-                .map(line => String(line?.txt || '').trim())
-                .filter(Boolean)
-            : [];
-        const lyricWindow = lyrics.length > 0
+        const lyricWindow = lyricIndex >= 0
             ? lyrics
-                .filter(line => {
-                    const lineTime = Number(line?.t);
-                    return Number.isFinite(lineTime) && lineTime >= currentTime + 40 && lineTime <= currentTime + 80;
-                })
-                .slice(0, 18)
+                .slice(Math.max(0, lyricIndex - 10), Math.min(lyrics.length, lyricIndex + 11))
                 .map(line => {
                     const text = String(line?.txt || '').trim();
                     const trans = String(line?.tr || '').trim();
@@ -698,8 +689,6 @@ export class MusicData {
                 })
                 .filter(Boolean)
             : [];
-        const playlistSongs = this._formatSongListForPrompt(this.getPlaylist());
-        const favoriteSongs = this._formatSongListForPrompt(this.getFavorites());
 
         return {
             songId: song.id || '',
@@ -711,10 +700,7 @@ export class MusicData {
             isPlaying: !!this.isPlaying,
             lyric: lyricLine ? String(lyricLine.txt || '').trim() : '',
             lyricTranslation: lyricLine ? String(lyricLine.tr || '').trim() : '',
-            lyricAround: aroundLyrics,
             lyricWindow,
-            playlistSongs,
-            favoriteSongs,
             activeListType: this.activeListType
         };
     }
