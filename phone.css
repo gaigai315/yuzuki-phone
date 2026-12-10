@@ -729,7 +729,7 @@
 .phone-statusbar .battery-level {
     position: absolute;
     inset: 1px auto 1px 1px;
-    background: #4cd964;
+    background: linear-gradient(180deg, #e4e4e7, #a1a1aa);
     border-radius: 1px;
     transition: width 0.3s, background 0.3s;
 }
@@ -836,16 +836,11 @@
 }
 
 /* 🔋 充电与低电量状态 */
-.phone-statusbar .battery-icon.charging .battery-level,
 .battery-vertical.charging .battery-level-v {
     background: #4cd964 !important;
 }
 
-.phone-statusbar .battery-icon.battery-medium:not(.charging) .battery-level {
-    background: #ffcc00;
-}
-
-.phone-statusbar .battery-icon.battery-low:not(.charging) .battery-level,
+.phone-statusbar .battery-icon.battery-low .battery-level,
 .battery-level.low,
 .battery-level-v.low {
     background: #ff3b30 !important;
