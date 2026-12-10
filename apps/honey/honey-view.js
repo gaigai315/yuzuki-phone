@@ -543,20 +543,12 @@ export class HoneyView {
                 ? `<span class="honey-hot-category">${this._escapeHtml(tagText)}</span>`
                 : '';
             return `
-                <div class="honey-hot-item honey-hot-item-compact" data-topic-index="${idx}">
-                    <div class="honey-hot-rank ${rank <= 3 ? 'top3' : ''}">${rank}</div>
-                    <div class="honey-hot-info">
-                        <div class="honey-hot-title-row">
-                            <div class="honey-hot-title">${safeTitle}</div>
-                        </div>
-                        <div class="honey-hot-meta">
-                            <span class="honey-hot-host">${safeHost}</span>
-                            ${tagHtml}
-                            <span class="honey-hot-online">${safeViewers} 在线</span>
-                        </div>
-                    </div>
-                    <i class="fa-solid fa-chevron-right honey-hot-arrow"></i>
-                </div>
+                <button type="button" class="honey-hot-item honey-room-card" data-topic-index="${idx}">
+                    <span class="honey-room-head"><b class="honey-room-rank ${rank <= 3 ? 'honey-room-podium' : ''}">TOP ${rank}</b><span class="honey-room-online">${safeViewers} 在线</span></span>
+                    <span class="honey-room-title"><span>${safeTitle}</span></span>
+                    ${tagHtml}
+                    <span class="honey-room-foot"><span>@${safeHost}</span><b aria-hidden="true">›</b></span>
+                </button>
             `;
         };
 
@@ -568,33 +560,33 @@ export class HoneyView {
             const rawHost = String(item.host || '神秘主播').trim() || '神秘主播';
             const safeHost = this._escapeHtml(rawHost);
             const safeViewers = this._escapeHtml(item.viewers || '0');
-            const safeIntro = this._escapeHtml(item.intro || '点击进入直播间查看详情');
+            const safeIntro = this._escapeHtml(item.intro || '轻点查看标题，再点进入直播间');
             const tagText = String(item.tag || '').replace(/^(?:tag|标签)\s*[：:]\s*/i, '').trim();
             const tagHtml = tagText
                 ? `<span class="honey-today-category">${this._escapeHtml(tagText)}</span>`
                 : '';
             return `
                 <div class="honey-hot-section-title">今日推荐</div>
-                <div class="honey-hot-item honey-today-card" data-topic-index="${idx}">
+                <button type="button" class="honey-hot-item honey-today-card" data-topic-index="${idx}">
                     <div class="honey-today-head">
                         <span class="honey-today-badge">TODAY</span>
                         ${tagHtml}
                     </div>
-                    <div class="honey-today-title">${safeTitle}</div>
+                    <div class="honey-today-title honey-room-title"><span>${safeTitle}</span></div>
                     <div class="honey-today-intro">${safeIntro}</div>
                     <div class="honey-today-meta">
                         <span class="honey-hot-host">${safeHost}</span>
                         <span class="honey-hot-online">${safeViewers} 在线</span>
                         <i class="fa-solid fa-chevron-right honey-hot-arrow"></i>
                     </div>
-                </div>
+                </button>
             `;
         })();
 
         const otherHtml = otherEntries.length > 0
             ? `
                 <div class="honey-hot-section-title">其他推荐</div>
-                ${otherEntries.map((entry, idx) => buildRegularHotItem(entry.item, entry.idx, idx + 1)).join('')}
+                <div class="honey-room-grid">${otherEntries.map((entry, idx) => buildRegularHotItem(entry.item, entry.idx, idx + 1)).join('')}</div>
             `
             : '';
 
@@ -624,8 +616,9 @@ export class HoneyView {
                 ${backgroundHtml}
                 <div class="honey-nav">
                     <button class="honey-back-btn" id="honey-back"><i class="fa-solid fa-chevron-left"></i></button>
-                    <div class="honey-nav-title honey-brand-title">
-                        <img class="honey-brand-logo" src="${this._escapeHtml(this._getHoneyAssetUrl('honey.png'))}" alt="蜜语">
+                    <div class="honey-nav-title honey-recommend-brand">
+                        <span class="honey-brand-script" aria-hidden="true">Whisper</span>
+                        <span class="honey-brand-letters"><span>蜜</span><span>语</span></span>
                     </div>
                     <div style="display: flex; gap: 8px; align-items: center;">
                         ${isBgVideo ? `<button class="honey-icon-btn" id="honey-bg-sound-btn" title="开启/关闭声音" style="font-size: 15px;"><i class="fa-solid fa-volume-xmark"></i></button>` : ''}
@@ -668,6 +661,16 @@ export class HoneyView {
             el.dataset.honeyTopicBound = '1';
             el.addEventListener('click', () => {
                 if (!el.dataset.topicIndex) return;
+                const selected = currentRoot.querySelector('.honey-room-selected');
+                if (selected !== el) {
+                    selected?.classList.remove('honey-room-selected');
+                    const title = el.querySelector('.honey-room-title');
+                    const distance = Math.max(0, title.firstElementChild.offsetWidth - title.clientWidth);
+                    el.style.setProperty('--honey-title-offset', `-${distance}px`);
+                    el.style.setProperty('--honey-title-duration', `${distance / 35}s`);
+                    el.classList.add('honey-room-selected');
+                    return;
+                }
                 const idx = parseInt(el.dataset.topicIndex || '0', 10);
                 const topic = this.recommendTopics[idx] || this.recommendTopics[0] || this._getFallbackTopic();
                 this._silenceRecommendSpeaker();

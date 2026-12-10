@@ -1858,6 +1858,81 @@
         0 5px 12px rgba(8, 5, 10, 0.3);
 }
 
+.honey-page-recommend .honey-room-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.honey-page-recommend button.honey-hot-item {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    text-align: left;
+    font-family: inherit;
+    color: #fff3fa;
+    background: linear-gradient(155deg, rgba(64,36,65,.92), rgba(29,21,42,.95) 65%);
+}
+
+.honey-page-recommend button.honey-hot-item::before { display: none; }
+.honey-page-recommend button.honey-today-card {
+    background: radial-gradient(circle at 93% 13%, #5b3155, transparent 28%), linear-gradient(130deg, #35213f, #211529);
+}
+.honey-page-recommend .honey-room-card {
+    min-width: 0;
+    min-height: 116px;
+    padding: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+}
+.honey-page-recommend .honey-room-head,
+.honey-page-recommend .honey-room-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+}
+.honey-page-recommend .honey-room-rank {
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: #483648;
+    white-space: nowrap;
+}
+.honey-page-recommend .honey-room-podium { background: #684642; color: #ffdb91; }
+.honey-page-recommend .honey-room-online::before { content: '● '; color: #ef85a4; }
+.honey-page-recommend .honey-room-foot,
+.honey-page-recommend .honey-today-meta {
+    border-top: 1px solid #ffffff20;
+    padding-top: 8px;
+}
+.honey-page-recommend .honey-room-foot { margin-top: auto; color: #d9c5d6; }
+.honey-page-recommend .honey-room-foot span,
+.honey-page-recommend .honey-room-title {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.honey-page-recommend .honey-room-title { font-weight: 700; font-size: 14px; }
+.honey-page-recommend .honey-room-title > span { display: inline-block; }
+.honey-page-recommend .honey-room-selected { outline: 2px solid #e999c0; outline-offset: -2px; }
+.honey-page-recommend .honey-room-selected .honey-room-title { text-overflow: clip; }
+.honey-page-recommend .honey-room-selected .honey-room-title > span {
+    animation: honey-room-read-title var(--honey-title-duration) linear .35s forwards;
+}
+@keyframes honey-room-read-title {
+    to { transform: translateX(var(--honey-title-offset)); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .honey-page-recommend .honey-room-selected .honey-room-title > span {
+        animation: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
 .honey-hot-item.is-empty {
     cursor: default;
 }
@@ -1956,10 +2031,9 @@
     border: 1px solid rgba(255, 199, 223, 0.45);
 }
 
-.honey-today-category {
-    color: #eef2ff !important;
-    background: rgba(120, 145, 197, 0.28);
-    border: 1px solid rgba(179, 199, 236, 0.36);
+.honey-page-recommend .honey-today-category {
+    color: #e6cee9 !important;
+    background: rgba(214, 159, 207, 0.13);
 }
 
 .honey-today-title {
@@ -2060,17 +2134,13 @@
     white-space: nowrap;
 }
 
-.honey-hot-category {
-    color: #e9f2ff !important;
-    background: rgba(111, 141, 197, 0.22);
-    border: 1px solid rgba(168, 191, 233, 0.28);
-    display: inline-flex;
-    align-items: center;
-    border-radius: 999px;
-    padding: 1px 6px;
-    font-size: 9px;
+.honey-page-recommend .honey-room-card .honey-hot-category {
+    color: #d8b8dd !important;
+    display: block;
+    padding: 0;
+    font-size: 10px;
     line-height: 1.3;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .honey-hot-host {
@@ -2242,6 +2312,79 @@
 }
 
 /* 直播页标题：强制几何居中 */
+#phone-panel-content .phone-screen .honey-app.honey-page-recommend .honey-nav {
+    background: transparent !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 0;
+    box-shadow: none;
+    padding-inline: 14px;
+}
+.honey-page-recommend .honey-nav :is(.honey-icon-btn, .honey-back-btn) {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(8px);
+}
+.honey-page-recommend .honey-recommend-brand {
+    width: 150px;
+    height: 44px;
+}
+.honey-page-recommend .honey-brand-script {
+    position: absolute;
+    font: italic 700 32px/1 "Brush Script MT", "Snell Roundhand", "Segoe Script", Georgia, serif;
+    color: rgba(244,114,182,.30) !important;
+    letter-spacing: 1px;
+    transform: rotate(-6deg) translateY(-1px);
+    text-shadow: 0 0 14px rgba(244,114,182,.38);
+}
+.honey-page-recommend .honey-brand-letters {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    font-size: 18px;
+    font-weight: 800;
+    transform: skewX(-10deg);
+    filter: drop-shadow(0 2px 8px rgba(14,8,24,.92));
+    text-shadow: none;
+}
+.honey-page-recommend .honey-brand-letters span {
+    background: linear-gradient(180deg, #fff 30%, var(--honey-letter-color, #f9a8d4));
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transform: translateY(-2px);
+}
+.honey-page-recommend .honey-brand-letters span:last-child {
+    --honey-letter-color: #e9d5ff;
+    transform: translateY(2px);
+}
+#phone-panel-content .phone-screen .honey-app.honey-page-recommend .honey-tabs {
+    margin: 4px 14px 10px;
+    padding: 3.5px;
+    gap: 0;
+    border-radius: 14px;
+    background: rgba(18,13,28,.52) !important;
+    border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(14px);
+}
+.honey-page-recommend .honey-tabs .honey-tab {
+    padding: 5.5px 0;
+    font-size: 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: rgba(255,255,255,.68) !important;
+}
+.honey-page-recommend .honey-tabs .honey-tab.active {
+    background: linear-gradient(135deg, rgba(244,114,182,.38), rgba(168,85,247,.38));
+    border-color: rgba(249,168,212,.45);
+    color: white !important;
+    box-shadow: none;
+}
+
 .honey-nav .honey-nav-title.honey-nav-title-live {
     left: 50% !important;
     right: auto !important;

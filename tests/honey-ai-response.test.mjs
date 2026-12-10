@@ -178,7 +178,7 @@ test('native Gemini functionCall parts can carry the final reply', () => {
     assert.equal(result.summary, 'Gemini 原生工具回复');
 });
 
-test('Honey live generation always finishes its request messages with user', async () => {
+test('Honey homepage refresh combines the preset and task after acknowledging context', async () => {
     let capturedMessages = [];
     const data = Object.create(HoneyData.prototype);
     data.maxStoredPromptTurns = 100;
@@ -213,6 +213,15 @@ test('Honey live generation always finishes its request messages with user', asy
 
     await data.generateLiveScene(null, { requestMode: 'from_scratch' });
 
-    assert.equal(capturedMessages.at(-1)?.role, 'user');
-    assert.match(capturedMessages.at(-1)?.content || '', /直接输出规定标签内容/);
+    const task = '请按蜜语预设，从零生成一轮全新的主页推荐，直接输出完整的 <Honey>…</Honey>。';
+    assert.deepEqual(Array.from(capturedMessages, message => message.role), ['assistant', 'user']);
+    assert.equal(capturedMessages[0].content, '已收到基础信息。');
+    assert.equal(capturedMessages.at(-1).content, '你是蜜语APP后台引擎，只返回 <Honey> 结构。\n\n' + task);
+
+    data.getFollowedHosts = () => [{ name: '主播甲' }];
+    data._buildPreviousRecommendAvoidanceContext = () => '上轮推荐清单';
+    await data.generateLiveScene(null, { requestMode: 'from_scratch', searchKeyword: '音乐' });
+    assert.deepEqual(Array.from(capturedMessages, message => message.role), ['system', 'assistant', 'user']);
+    assert.match(capturedMessages.at(-1).content, /上轮推荐清单[\s\S]*音乐/);
+    assert.ok(capturedMessages.at(-1).content.endsWith(task));
 });

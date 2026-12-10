@@ -4483,21 +4483,18 @@ export class HoneyData {
                 extraMessages.push({ role: 'system', content: runtimeContext });
             }
         } else if (mode === 'from_scratch') {
-            // 从零生成只发一条 user 指令，不拼接“当前直播间状态”
-            instructionUserPrompt = '请根据蜜语APP提示词，从零开始生成一套全新的蜜语内容，严格输出 <Honey> 结构。';
-            if (previousRecommendContext) {
-                instructionUserPrompt = `${previousRecommendContext}\n\n${instructionUserPrompt}`;
-            }
+            const refreshInstructions = [];
+            if (previousRecommendContext) refreshInstructions.push(previousRecommendContext);
             if (recommendSearchKeyword) {
-                instructionUserPrompt = [
-                    instructionUserPrompt,
-                    '',
+                refreshInstructions.push([
                     `【用户搜索关键词】${recommendSearchKeyword}`,
                     '请把这次推荐页刷新理解为用户主动搜索。生成的“热门推荐/推荐列表”中，大约一半直播间必须明显围绕该关键词或其合理联想展开；另一半保持蜜语随机题材与多样性，不要全部同质化。',
                     '“当前激情直播”也优先生成一个与该关键词相关、可直接点进观看的直播间。',
                     '仍然严格遵守蜜语APP原提示词和 <Honey> 输出结构。'
-                ].join('\n');
+                ].join('\n'));
             }
+            refreshInstructions.push('请按蜜语预设，从零生成一轮全新的主页推荐，直接输出完整的 <Honey>…</Honey>。');
+            instructionUserPrompt = refreshInstructions.join('\n\n');
         } else if (mode === 'continue') {
             instructionUserPrompt = '';
             instructionSystemPrompt = [
@@ -4586,11 +4583,13 @@ export class HoneyData {
         if (overridePrompt) {
             messages.push({ role: 'system', content: overridePrompt, isPhoneMessage: true });
         }
-        messages.push({ role: 'system', content: systemPrompt, isPhoneMessage: true });
+        await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'honey');
+        if (mode !== 'from_scratch') {
+            messages.push({ role: 'system', content: systemPrompt, isPhoneMessage: true });
+        }
         if (wechatLinkedCharacterContext) {
             messages.push({ role: 'system', content: wechatLinkedCharacterContext, isPhoneMessage: true });
         }
-        await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'honey');
         if (wechatHistoryContext) {
             messages.push({
                 role: 'system',
@@ -4601,7 +4600,7 @@ export class HoneyData {
         if (instructionSystemPrompt) {
             messages.push({ role: 'system', content: instructionSystemPrompt, isPhoneMessage: true });
         }
-        if (instructionUserPrompt) {
+        if (mode !== 'from_scratch' && instructionUserPrompt) {
             messages.push({ role: 'user', content: instructionUserPrompt, isPhoneMessage: true });
         }
         extraMessages
@@ -4614,12 +4613,18 @@ export class HoneyData {
             .forEach(({ role, content }) => {
                 messages.push({ role, content, isPhoneMessage: true });
             });
-        // 使用 user 指令收尾，兼容所有不接受 assistant 预填充的 Gemini Flash 模型。
-        messages.push({
-            role: 'user',
-            content: '请立即严格按照以上要求生成，并直接输出规定标签内容。',
-            isPhoneMessage: true
-        });
+        if (mode === 'from_scratch') {
+            messages.push(
+                { role: 'assistant', content: '已收到基础信息。', isPhoneMessage: true },
+                { role: 'user', content: [systemPrompt, instructionUserPrompt].join('\n\n'), isPhoneMessage: true }
+            );
+        } else {
+            messages.push({
+                role: 'user',
+                content: '请立即严格按照以上要求生成，并直接输出规定标签内容。',
+                isPhoneMessage: true
+            });
+        }
         const responseText = await this._requestHoneySceneText(messages, {
             validPattern: /<Honey>[\s\S]*?<\/Honey>|---\s*(?:热门推荐|当前\s*激情直播|激情直播)\s*---/i
         });
