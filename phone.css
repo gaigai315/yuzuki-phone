@@ -11268,3 +11268,68 @@ input:checked + .toggle-slider:before {
 #phone-panel-content .phone-screen :is(.phone-call-bottom, .wechat-call-controls) {
     align-items: flex-end;
 }
+#phone-panel-content .phone-screen #wechat-x-preview-modal > div,
+#phone-panel-content .phone-screen #wechat-x-preview-modal > div *,
+#phone-panel-content .phone-screen #wechat-x-preview-close i::before {
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    text-shadow: none !important;
+}
+
+#phone-panel-content .phone-screen :is(.wechat-app .message-weibo-card, #wechat-weibo-preview-modal > div, .weibo-app[data-wechat-share-detail]),
+#phone-panel-content .phone-screen :is(.wechat-app .message-weibo-card, #wechat-weibo-preview-modal > div, .weibo-app[data-wechat-share-detail]) * {
+    color: #000 !important;
+    -webkit-text-fill-color: #000 !important;
+    text-shadow: none !important;
+}
+#phone-panel-content .phone-screen .wechat-call-inner-os-wrapper:has(> .wechat-call-thought-heart) {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    box-sizing: border-box;
+    padding-right: 38px;
+    min-width: 0;
+}
+
+#phone-panel-content .phone-screen .wechat-call-inner-os-wrapper > .wechat-call-thought-heart {
+    position: absolute;
+    right: 0;
+    bottom: 2px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #805467 !important;
+    border-radius: 50%;
+    background: #241d28 !important;
+    color: #e99ab6 !important;
+    -webkit-text-fill-color: #e99ab6 !important;
+    font: 20px/1 sans-serif;
+    cursor: pointer;
+}
+
+#phone-panel-content .phone-screen .wechat-call-thought-heart span::before {
+    content: '♡';
+    color: #e99ab6 !important;
+    -webkit-text-fill-color: #e99ab6 !important;
+}
+
+#phone-panel-content .phone-screen .wechat-call-thought-heart[aria-expanded="true"] span::before {
+    content: '♥';
+}
+
+#phone-panel-content .phone-screen .wechat-call-inner-os-wrapper > .wechat-inner-os-popup {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    background: #241c28;
+    border-left: 2px solid #de91ab;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+#phone-panel-content .phone-screen .wechat-call-inner-os-wrapper .wechat-inner-os-title {
+    color: #e99ab6 !important;
+    -webkit-text-fill-color: #e99ab6 !important;
+}

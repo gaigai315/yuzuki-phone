@@ -1,7 +1,7 @@
 import { callLineStarts, playCallClip } from '../../config/call-audio.js';
 import { showCallMessageEditor } from '../../phone/call-message-editor.js';
 import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
-import { parseWechatPaymentAction } from './payment-action.js';
+import { parseWechatGroupRedPacket, parseWechatPaymentAction } from './payment-action.js';
 import { excludeWechatGroupSelfMembers, acceptWechatGroupInvitation, findWechatInvitationFriend, ONLINE_GROUP_INVITATION_PATTERN, parseWechatOnlineGroupInvitation } from './group-invitation.js?v=20261118-online-group-invitation';
 import { avatarCommandPattern, parseAvatarCommand, getEmojiGroup, resolveAvatarSource } from './avatar-change.js';
 import { CALL_HANGUP_RULE, parseCallHangupReply } from '../../config/call-hangup.js';
@@ -4488,9 +4488,9 @@ renderChatRoom(chat) {
                 const authorName = this._escapeHtml(author.name || 'X 用户');
                 const accountType = String(author.accountType || '').trim().toLowerCase();
                 const accountLabel = accountType === 'official'
-                    ? '<span style="color:#1d9bf0; font-size:10px; margin-left:3px;">官方认证</span>'
+                    ? '<span style="color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important; font-size:10px; margin-left:3px;">官方认证</span>'
                     : accountType === 'advertiser'
-                        ? '<span style="color:#d4a72c; font-size:10px; margin-left:3px;">广告账号</span>'
+                        ? '<span style="color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important; font-size:10px; margin-left:3px;">广告账号</span>'
                         : '';
                 const contentPreview = replacePhoneEmojiTokens(
                     this._escapeHtml(String(xData.content || msg.content || '').trim().slice(0, 100)),
@@ -4505,24 +4505,24 @@ renderChatRoom(chat) {
                     const rawMatch = rawImage.match(/((?:https?:\/\/|\/backgrounds\/)[^\s)）]+)/i);
                     const imageUrl = stateUrl || String(rawMatch?.[1] || '').trim();
                     if (imageUrl) {
-                        thumbnail = `<img src="${this._escapeHtml(imageUrl)}" alt="" style="width:56px;height:56px;object-fit:cover;flex:0 0 56px;background:#eff3f4;">`;
+                        thumbnail = `<img src="${this._escapeHtml(imageUrl)}" alt="" style="width:56px;height:56px;object-fit:cover;flex:0 0 56px;background:#000 !important;">`;
                         break;
                     }
                 }
                 messageBody = `
-                <div class="message-x-card" data-msg-id="${this._escapeHtml(msg.id || '')}" style="width:230px;max-width:100%;overflow:hidden;border:1px solid #e7e9ea;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(15,20,25,0.06);cursor:pointer;">
+                <div class="message-x-card" data-msg-id="${this._escapeHtml(msg.id || '')}" style="width:230px;max-width:100%;overflow:hidden;border:1px solid #333;border-radius:8px;background:#000 !important;box-shadow:0 1px 2px rgba(15,20,25,0.06);cursor:pointer;">
                     <div style="display:flex;min-height:72px;">
                         <div style="min-width:0;flex:1;padding:10px;">
                             <div style="display:flex;align-items:center;min-width:0;margin-bottom:4px;white-space:nowrap;overflow:hidden;">
-                                <strong style="min-width:0;overflow:hidden;text-overflow:ellipsis;color:#0f1419;font-size:13px;">${authorName}</strong>${accountLabel}
+                                <strong style="min-width:0;overflow:hidden;text-overflow:ellipsis;color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important;font-size:13px;">${authorName}</strong>${accountLabel}
                             </div>
-                            <div style="display:-webkit-box;overflow:hidden;color:#536471;font-size:12px;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2;word-break:break-word;">${contentPreview || '分享了一条 X 帖子'}</div>
+                            <div style="display:-webkit-box;overflow:hidden;color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important;font-size:12px;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2;word-break:break-word;">${contentPreview || '分享了一条 X 帖子'}</div>
                         </div>
                         ${thumbnail}
                     </div>
-                    <div style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid #eff3f4;background:#f7f9f9;">
-                        <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;background:#0f1419;color:#fff;font-size:10px;font-weight:700;">X</span>
-                        <span style="color:#536471;font-size:11px;">X 分享</span>
+                    <div style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid #333;background:#000 !important;">
+                        <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;box-sizing:border-box;border:1px solid rgba(255,255,255,0.65) !important;border-radius:4px;background:#000 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important;font-size:10px;font-weight:700;">X</span>
+                        <span style="color:#fff !important;-webkit-text-fill-color:#fff !important;text-shadow:none !important;font-size:11px;">X 分享</span>
                     </div>
                 </div>
                 `;
@@ -4902,12 +4902,12 @@ renderChatRoom(chat) {
         return parseWechatInnerThoughtContent(content);
     }
 
-    _renderInnerThoughtPopup(innerThought = '') {
+    _renderInnerThoughtPopup(innerThought = '', title = 'INNER THOUGHTS') {
         const safeThought = String(innerThought || '').trim();
         if (!safeThought) return '';
         return `
             <div class="wechat-inner-os-popup" role="note">
-                <div class="wechat-inner-os-title">INNER THOUGHTS</div>
+                <div class="wechat-inner-os-title">${title}</div>
                 <div class="wechat-inner-os-content">${this._escapeHtml(safeThought)}</div>
             </div>
         `;
@@ -4951,16 +4951,22 @@ renderChatRoom(chat) {
         `;
     }
 
+    _renderCallThought(thought) {
+        if (!thought) return '';
+        return `<button type="button" class="wechat-call-thought-heart" aria-label="心声" aria-expanded="false"><span aria-hidden="true"></span></button>
+            ${this._renderInnerThoughtPopup(thought, '♥ 心声 · INNER THOUGHT')}`;
+    }
+
     _renderWechatCallTranslationContent(originalText = '', translationText = '', {
-        hasInnerThought = false
+        callType
     } = {}) {
         return `
             <div class="wechat-call-translation-source">${this._escapeHtml(String(originalText || ''))}${this._renderWechatCallSpeechWave()}</div>
             <div class="wechat-call-translation-target">
-                <span class="wechat-call-translation-label">翻译：</span>
+                <span class="wechat-call-translation-label">${callType === 'voice' ? '译' : '翻译：'}</span>
                 <span class="wechat-call-translation-text">${this._escapeHtml(String(translationText || ''))}</span>
             </div>
-            ${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}
+
         `;
     }
 
@@ -4984,7 +4990,6 @@ renderChatRoom(chat) {
     } = {}) {
         const rawText = String(text || '').trim();
         const parsed = this._parseWechatBubbleDisplay(rawText, { callDialogue: true });
-        const hasInnerThought = !!parsed.innerThought;
         const isVideo = callType === 'video';
         const basePaddingRight = isVideo ? 12 : 10;
         const verticalPadding = isVideo ? 8 : 6;
@@ -4994,7 +4999,7 @@ renderChatRoom(chat) {
 
         return `
             <div class="wechat-inner-os-wrapper wechat-call-inner-os-wrapper">
-                <div class="wechat-call-ai-bubble call-msg-bubble wechat-call-spoken-bubble${parsed.hasTranslation ? ' wechat-call-translation-card' : ''}${hasInnerThought ? ' wechat-inner-os-bubble' : ''}"
+                <div class="wechat-call-ai-bubble call-msg-bubble wechat-call-spoken-bubble${parsed.hasTranslation ? ' wechat-call-translation-card' : ''}"
                      id="${this.escapeInlineStickerAttr(bubbleId)}"
                      data-msg-idx="${Number(messageIndex)}"
                      data-call-type="${this.escapeInlineStickerAttr(callType)}"
@@ -5002,12 +5007,12 @@ renderChatRoom(chat) {
                      data-sender="${this.escapeInlineStickerAttr(sender)}"
                      data-text="${this.escapeInlineStickerAttr(rawText)}"
                      data-base-padding-right="${basePaddingRight}"
-                     style="max-width:100%; padding:${verticalPadding}px ${hasInnerThought ? 22 : basePaddingRight}px ${verticalPadding}px ${isVideo ? 12 : 10}px; background:rgba(255,255,255,0.85); color:#333; border-radius:${bubbleRadius}px; font-size:${fontSize}px; box-shadow:${shadow}; cursor:pointer; transition:all 0.3s; position:relative; box-sizing:border-box; word-break:break-word;">
+                     style="max-width:100%; padding:${verticalPadding}px ${basePaddingRight}px ${verticalPadding}px ${isVideo ? 12 : 10}px; background:rgba(255,255,255,0.85); color:#333; border-radius:${bubbleRadius}px; font-size:${fontSize}px; box-shadow:${shadow}; cursor:pointer; transition:all 0.3s; position:relative; box-sizing:border-box; word-break:break-word;">
                     ${parsed.hasTranslation
-                        ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { hasInnerThought })
-                        : `${this._renderWechatCallDialogue(parsed.originalText, callType)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`}
+                        ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { callType })
+                        : `${this._renderWechatCallDialogue(parsed.originalText, callType)}${this._renderWechatCallSpeechWave()}`}
                 </div>
-                ${this._renderInnerThoughtPopup(parsed.innerThought)}
+                ${this._renderCallThought(parsed.innerThought)}
             </div>
         `;
     }
@@ -5023,19 +5028,20 @@ renderChatRoom(chat) {
         bubble.classList.add('wechat-call-spoken-bubble');
         bubble.classList.remove('wechat-translation-card');
         bubble.classList.toggle('wechat-call-translation-card', parsed.hasTranslation);
-        bubble.classList.toggle('wechat-inner-os-bubble', hasInnerThought);
-        bubble.style.paddingRight = `${hasInnerThought ? 22 : basePaddingRight}px`;
+
+        bubble.style.paddingRight = `${basePaddingRight}px`;
         bubble.innerHTML = parsed.hasTranslation
-            ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { hasInnerThought })
-            : `${this._renderWechatCallDialogue(parsed.originalText, bubble.dataset.callType)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`;
+            ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { callType: bubble.dataset.callType })
+            : `${this._renderWechatCallDialogue(parsed.originalText, bubble.dataset.callType)}${this._renderWechatCallSpeechWave()}`;
 
         const wrapper = bubble.closest('.wechat-call-inner-os-wrapper');
         if (!wrapper) return;
         Array.from(wrapper.children).forEach(child => {
-            if (child.classList?.contains('wechat-inner-os-popup')) child.remove();
+            if (child.matches('.wechat-inner-os-popup, .wechat-call-thought-heart')) child.remove();
         });
+        wrapper.classList.remove('show-os');
         if (hasInnerThought) {
-            wrapper.insertAdjacentHTML('beforeend', this._renderInnerThoughtPopup(parsed.innerThought));
+            wrapper.insertAdjacentHTML('beforeend', this._renderCallThought(parsed.innerThought));
         }
     }
 
@@ -8322,29 +8328,8 @@ renderChatRoom(chat) {
             };
         }
 
-        const detailedGroupRedPacketMatch = content.match(/\[群红包\s*[｜|]\s*类型[：:]\s*(拼手气红包|均分红包|平均分红包)\s*[｜|]\s*总金额[：:]\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*[｜|]\s*红包个数[：:]\s*(\d+)\s*\](?:\s*[（(]\s*状态[：:]\s*(未领取|部分领取|已领取|已领完|已退回)[^）)]*[）)])?/);
-        if (detailedGroupRedPacketMatch) {
-            const packetType = String(detailedGroupRedPacketMatch[1] || '').trim();
-            const amount = Number.parseFloat(detailedGroupRedPacketMatch[2] || 0);
-            const packetCount = Math.max(0, Number.parseInt(detailedGroupRedPacketMatch[3] || 0, 10) || 0);
-            const statusText = String(detailedGroupRedPacketMatch[4] || '').trim();
-            const status = statusText === '已退回'
-                ? 'refunded'
-                : (statusText === '已领取' || statusText === '已领完' ? 'opened' : 'sent');
-            return {
-                type: 'redpacket',
-                isGroupPacket: true,
-                packetMode: packetType === '拼手气红包' ? 'group_lucky' : 'group_average',
-                amount: Number.isFinite(amount) ? amount.toFixed(2) : '0.00',
-                count: packetCount,
-                packetCount,
-                claims: [],
-                packetClaimCount: 0,
-                wish: '恭喜发财，大吉大利',
-                status,
-                content: '[群红包]'
-            };
-        }
+        const groupPacket = parseWechatGroupRedPacket(content);
+        if (groupPacket) return groupPacket;
 
         // 兼容旧的简写群红包；新生成的群红包应携带类型、总金额和红包个数。
         const groupRedPacketMatch = content.match(/\[群红包\]/);
@@ -9126,7 +9111,7 @@ renderChatRoom(chat) {
         root._innerThoughtEventsBound = true;
 
         root.addEventListener('click', (e) => {
-            const btn = e.target.closest?.('.wechat-inner-os-fold');
+            const btn = e.target.closest?.('.wechat-inner-os-fold, .wechat-call-thought-heart');
             if (!btn || !root.contains(btn)) return;
             if (this._isMessageSelectionActiveForCurrentChat()) return;
             e.preventDefault();
@@ -9136,9 +9121,13 @@ renderChatRoom(chat) {
             if (!wrapper) return;
             const shouldOpen = !wrapper.classList.contains('show-os');
             root.querySelectorAll('.wechat-inner-os-wrapper.show-os').forEach(el => {
-                if (el !== wrapper) el.classList.remove('show-os');
+                if (el !== wrapper) {
+                    el.classList.remove('show-os');
+                    el.querySelector('.wechat-call-thought-heart')?.setAttribute('aria-expanded', 'false');
+                }
             });
             wrapper.classList.toggle('show-os', shouldOpen);
+            if (btn.matches('.wechat-call-thought-heart')) btn.setAttribute('aria-expanded', String(shouldOpen));
         });
     }
 
@@ -10015,7 +10004,6 @@ renderChatRoom(chat) {
         const authorName = esc(authorNameRaw);
         const accountType = String(author.accountType || '').trim().toLowerCase();
         const accountLabel = accountType === 'official' ? '官方认证' : accountType === 'advertiser' ? '广告账号' : '';
-        const accountColor = accountType === 'official' ? '#1d9bf0' : '#d4a72c';
         const avatarChar = esc(Array.from(authorNameRaw.replace(/^@/, ''))[0] || 'X');
         const content = replacePhoneEmojiTokens(
             esc(String(xData.content || '').replace(/\r\n/g, '\n').trim()),
@@ -10055,10 +10043,10 @@ renderChatRoom(chat) {
             const rawReplyTo = String(comment?.replyTo || '').trim();
             const replyTo = namesByTarget.get(rawReplyTo) || rawReplyTo.replace(/^@/, '');
             return `
-                <div style="padding:7px 0;border-bottom:1px solid #eff3f4;font-size:11px;line-height:1.5;text-align:left;word-break:break-word;">
-                    <strong style="color:#0f1419;">${esc(name)}</strong>
-                    ${replyTo ? `<span style="color:#536471;"> 回复 </span><span style="color:#1d9bf0;">${esc(replyTo)}</span>` : ''}
-                    <span style="color:#536471;">：${replacePhoneEmojiTokens(esc(text), {
+                <div style="padding:7px 0;border-bottom:1px solid #333;font-size:11px;line-height:1.5;text-align:left;word-break:break-word;">
+                    <strong>${esc(name)}</strong>
+                    ${replyTo ? `<span> 回复 </span><span>${esc(replyTo)}</span>` : ''}
+                    <span>：${replacePhoneEmojiTokens(esc(text), {
                         size: 15,
                         className: 'wechat-inline-system-emoji'
                     })}</span>
@@ -10076,28 +10064,28 @@ renderChatRoom(chat) {
         modal.id = 'wechat-x-preview-modal';
         modal.style.cssText = 'position:absolute;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;background:rgba(0,0,0,0.52);';
         modal.innerHTML = `
-            <div style="display:flex;flex-direction:column;width:100%;max-width:320px;max-height:84%;overflow:hidden;border-radius:10px;background:#fff;box-sizing:border-box;">
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;border-bottom:1px solid #eff3f4;">
-                    <strong style="color:#0f1419;font-size:13px;">X 分享</strong>
-                    <button id="wechat-x-preview-close" type="button" aria-label="关闭" style="width:28px;height:28px;padding:0;border:0;border-radius:50%;background:transparent;color:#536471;font-size:14px;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+            <div style="display:flex;flex-direction:column;width:100%;max-width:320px;max-height:84%;overflow:hidden;border-radius:10px;background:#000 !important;box-sizing:border-box;">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;border-bottom:1px solid #333;">
+                    <strong style="font-size:13px;">X 分享</strong>
+                    <button id="wechat-x-preview-close" type="button" aria-label="关闭" style="width:28px;height:28px;padding:0;border:0;border-radius:50%;background:transparent;font-size:14px;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="wechat-x-preview-body" style="flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:13px 14px 14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;">
                     <div style="display:flex;align-items:center;gap:9px;margin-bottom:10px;">
-                        <div style="display:flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#0f1419;color:#fff;font-size:13px;font-weight:700;">${avatarChar}</div>
+                        <div style="display:flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#000 !important;font-size:13px;font-weight:700;">${avatarChar}</div>
                         <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;min-width:0;gap:4px;color:#0f1419;font-size:13px;font-weight:700;">
+                            <div style="display:flex;align-items:center;min-width:0;gap:4px;font-size:13px;font-weight:700;">
                                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${authorName}</span>
-                                ${accountLabel ? `<span style="flex:0 0 auto;color:${accountColor};font-size:10px;font-weight:600;">${accountLabel}</span>` : ''}
+                                ${accountLabel ? `<span style="flex:0 0 auto;font-size:10px;font-weight:600;">${accountLabel}</span>` : ''}
                             </div>
-                            ${time ? `<div style="margin-top:2px;color:#8b98a5;font-size:10px;">${time}</div>` : ''}
+                            ${time ? `<div style="margin-top:2px;font-size:10px;">${time}</div>` : ''}
                         </div>
                     </div>
-                    <div style="margin-bottom:10px;color:#0f1419;font-size:13px;line-height:1.6;text-align:left;white-space:pre-wrap;word-break:break-word;">${content || '分享了一条 X 帖子'}</div>
+                    <div style="margin-bottom:10px;font-size:13px;line-height:1.6;text-align:left;white-space:pre-wrap;word-break:break-word;">${content || '分享了一条 X 帖子'}</div>
                     ${imageItems.length > 0 ? `<div style="display:grid;grid-template-columns:${imageItems.length === 1 ? '1fr' : 'repeat(2,minmax(0,1fr))'};gap:5px;margin-bottom:10px;">${imageItems.slice(0, 4).map(item => item.url
-                        ? `<button class="wechat-x-preview-image" type="button" data-image-url="${esc(item.url)}" style="position:relative;display:block;aspect-ratio:1/1;overflow:hidden;padding:0;border:1px solid #e7e9ea;border-radius:7px;background:#eff3f4;cursor:pointer;"><img src="${esc(item.url)}" alt="${esc(item.description)}" style="display:block;width:100%;height:100%;object-fit:cover;"></button>`
-                        : `<div style="display:flex;align-items:center;justify-content:center;min-height:66px;padding:8px;border:1px solid #e7e9ea;border-radius:7px;background:#f7f9f9;color:#536471;font-size:10.5px;line-height:1.4;text-align:center;word-break:break-word;">${esc(item.description)}</div>`).join('')}</div>` : ''}
-                    <div style="display:flex;gap:18px;padding:7px 0;border-top:1px solid #eff3f4;color:#536471;font-size:11px;"><span>回复 ${commentsCount}</span><span>喜欢 ${likes}</span></div>
-                    ${commentsHtml ? `<div style="margin-top:4px;padding-top:4px;border-top:4px solid #f7f9f9;"><div style="padding:6px 0 2px;color:#0f1419;font-size:12px;font-weight:700;">评论 ${comments.length}</div>${commentsHtml}</div>` : ''}
+                        ? `<button class="wechat-x-preview-image" type="button" data-image-url="${esc(item.url)}" style="position:relative;display:block;aspect-ratio:1/1;overflow:hidden;padding:0;border:1px solid #333;border-radius:7px;background:#000 !important;cursor:pointer;"><img src="${esc(item.url)}" alt="${esc(item.description)}" style="display:block;width:100%;height:100%;object-fit:cover;"></button>`
+                        : `<div style="display:flex;align-items:center;justify-content:center;min-height:66px;padding:8px;border:1px solid #333;border-radius:7px;background:#000 !important;font-size:10.5px;line-height:1.4;text-align:center;word-break:break-word;">${esc(item.description)}</div>`).join('')}</div>` : ''}
+                    <div style="display:flex;gap:18px;padding:7px 0;border-top:1px solid #333;font-size:11px;"><span>回复 ${commentsCount}</span><span>喜欢 ${likes}</span></div>
+                    ${commentsHtml ? `<div style="margin-top:4px;padding-top:4px;border-top:4px solid #333;"><div style="padding:6px 0 2px;font-size:12px;font-weight:700;">评论 ${comments.length}</div>${commentsHtml}</div>` : ''}
                 </div>
             </div>`;
         host.appendChild(modal);
@@ -15373,27 +15361,26 @@ renderChatRoom(chat) {
             const playable = cached && cached.lines[cached.ids.indexOf(item.audioLineId)] === this._resolveCallTTSContent(text, message.callType);
             const speaker = isMe ? userName : from;
             const parsed = this._parseWechatBubbleDisplay(text, { hideAudioTags: !isMe, callDialogue: true });
-            const hasInnerThought = !!parsed.innerThought;
 
             return `
                 <div style="display:flex; ${isMe ? 'justify-content:flex-end;' : 'justify-content:flex-start;'} margin-bottom:8px;">
                     <div style="max-width:82%; display:flex; flex-direction:column; ${isMe ? 'align-items:flex-end;' : 'align-items:flex-start;'}">
                         <div style="font-size:10px; color:#888; margin-bottom:2px;">${this._escapeHtml(speaker)}</div>
-                        <div class="wechat-inner-os-wrapper">
-                            <div ${playable ? `data-recorded-line="${index}" role="button" tabindex="0" aria-label="播放这句通话录音"` : ''} class="${['wechat-call-spoken-bubble', parsed.hasTranslation ? 'wechat-call-translation-card' : '', hasInnerThought ? 'wechat-inner-os-bubble' : ''].filter(Boolean).join(' ')}" style="
+                        <div class="wechat-inner-os-wrapper wechat-call-inner-os-wrapper">
+                            <div ${playable ? `data-recorded-line="${index}" role="button" tabindex="0" aria-label="播放这句通话录音"` : ''} class="${['wechat-call-spoken-bubble', parsed.hasTranslation ? 'wechat-call-translation-card' : ''].filter(Boolean).join(' ')}" style="
                                 position:relative;
                                 background:${isMe ? '#95ec69' : '#fff'};
                                 color:#222;
                                 border-radius:10px;
-                                padding:7px ${hasInnerThought ? '22px' : '10px'} 7px 10px;
+                                padding:7px 10px 7px 10px;
                                 font-size:12px;
                                 line-height:1.45;
                                 box-shadow:${isMe ? 'none' : '0 1px 2px rgba(0,0,0,0.08)'};
                                 word-break:break-word;
                             ">${parsed.hasTranslation
-                                ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText, { hasInnerThought })
-                                : `${this._escapeHtml(parsed.originalText)}${this._renderWechatCallSpeechWave()}${hasInnerThought ? '<button class="wechat-inner-os-fold" type="button" aria-label="查看内心OS"></button>' : ''}`}</div>
-                            ${this._renderInnerThoughtPopup(parsed.innerThought)}
+                                ? this._renderWechatCallTranslationContent(parsed.originalText, parsed.translationText)
+                                : `${this._escapeHtml(parsed.originalText)}${this._renderWechatCallSpeechWave()}`}</div>
+                            ${this._renderCallThought(parsed.innerThought)}
                         </div>
                     </div>
                 </div>
@@ -15453,7 +15440,7 @@ renderChatRoom(chat) {
         const modal = document.getElementById('wechat-call-transcript-modal');
         let playingLine = null;
         const replay = event => {
-            if (event.target.closest('.wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (event.target.closest('.wechat-inner-os-fold, .wechat-call-thought-heart, .wechat-inner-os-popup')) return;
             const el = event.target.closest('[data-recorded-line]');
             if (!el) return;
             const line = transcript[Number(el.dataset.recordedLine)];
@@ -20077,7 +20064,7 @@ ${callTranscript}`;
         if (!messagesDiv || messagesDiv._callEventBound) return;
         messagesDiv._callEventBound = true;
         messagesDiv.addEventListener('click', async (e) => {
-            if (e.target.closest?.('.wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (e.target.closest?.('.wechat-inner-os-fold, .wechat-call-thought-heart, .wechat-inner-os-popup')) return;
             const bubble = e.target.closest('.wechat-call-ai-bubble');
             if (!bubble) return;
             
@@ -20176,7 +20163,9 @@ ${callTranscript}`;
                         this.stopWechatCallTTS();
                         this._setMessageInlineEditMode(true, chatId);
                         bubbleEl.dataset.isEditing = 'true';
-                        bubbleEl.closest('.wechat-inner-os-wrapper')?.classList.remove('show-os');
+                        const thoughtWrapper = bubbleEl.closest('.wechat-inner-os-wrapper');
+                        thoughtWrapper?.classList.remove('show-os');
+                        thoughtWrapper?.querySelector('.wechat-call-thought-heart')?.setAttribute('aria-expanded', 'false');
                         showCallMessageEditor({
                             host: messagesDiv.closest('.wechat-content') || this.app.phoneShell.screen,
                             text: message.text,
@@ -20224,7 +20213,7 @@ ${callTranscript}`;
         };
 
         const handleStart = (e) => {
-            if (e.target.closest?.('.phone-call-reroll, .wechat-call-action-menu, .wechat-inner-os-fold, .wechat-inner-os-popup')) return;
+            if (e.target.closest?.('.phone-call-reroll, .wechat-call-action-menu, .wechat-inner-os-fold, .wechat-call-thought-heart, .wechat-inner-os-popup')) return;
             const bubble = e.target.closest('.call-msg-bubble');
             if (!bubble || bubble.dataset.isEditing === "true") return;
             touchStartTarget = bubble;

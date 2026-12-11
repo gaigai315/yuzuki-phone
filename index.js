@@ -14,7 +14,7 @@
 // SillyTavern 扩展插件
 // ========================================
 
-import { captureWechatPaymentState, parseWechatPaymentAction } from './apps/wechat/payment-action.js';
+import { captureWechatPaymentState, parseWechatGroupRedPacket, parseWechatPaymentAction } from './apps/wechat/payment-action.js';
 import { getTavernUserAvatarCandidates } from './apps/wechat/user-avatar.js';
 import { resolveOfflineWechatCallDecisions } from './apps/wechat/offline-call-decision.js?v=20261120-story-call-end';
 import { tokenizeWangxiangTaskTags } from './apps/wangxiang/wangxiang-task-parser.js';
@@ -55,7 +55,7 @@ import {
 } from './apps/mofo/mofo-renderer.js';
 
 const ST_PHONE_BASE_URL = new URL('./', import.meta.url).href;
-const ST_PHONE_VERSION = '1.7.2';
+const ST_PHONE_VERSION = '1.7.3';
 const ST_PHONE_CSS_REVISION = '20261206-call-suspend';
 const ST_PHONE_APP_SWIPE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_CALL_MODULE_REVISION = '20261206-call-suspend';
@@ -168,18 +168,10 @@ const WECHAT_OFFLINE_INTEROP_PREFERENCE_SUFFIX = '-interop-preference';
 const WECHAT_MESSAGE_SOUND_URL = new URL('./assets/sounds/iphone-message-notification.mp3', ST_PHONE_BASE_URL).href;
 const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
-    date: '2026-12-06',
+    date: '2026-12-11',
     items: [
-        "【新增】微信语音通话、微信视频通话和手机通话支持挂起。挂起后暂停计时，小手机屏幕内右侧显示对应类型的悬浮入口，点击回到原通话并继续计时。",
-        "【新增】语音服务支持 ElevenLabs 官方 API。在「设置 → TTS」填写密钥后可拉取模型和账户音色，也可为微信联系人绑定专属音色。",
-        "【新增】微信语音条、语音及视频通话和手机通话支持 [laughs]、[whispers] 等语气标签。显示对白时隐藏标签，合成时保留。",
-        "【新增】微信个人资料和联系人资料支持填写角色负面词（UC）。NAI 正文生图匹配到 {{user}} 或 {{角色名}} 时，会将负面词带入对应人物，支持带权重的写法。",
-        "【新增】世界书统一在「设置 → 世界书」管理。逐条勾选使用的 App，全选即共享，全不勾选即不使用。支持按 App 查看，原有勾选随角色卡保留。",
-        "【优化】长按微信语音条可选择「重新生成语音」，按当前音色重新合成；平时轻点仍可播放缓存。",
-        "【优化】微信联系人音色面板和聊天多选栏随字体颜色调整背景，联系人编辑页的保存按钮按页面宽度居中显示。",
-        "【优化】正文同步到微信时，金额相同的红包和转账会逐笔保留，同一条消息重复解析时只记录一次。",
-        "【优化】世界书目录只加载书名，打开条目、搜索全文或生成回复时才逐本读取需要的内容，减少世界书较多时的内存占用。",
-        "【修复】相册全选删除大量图片时卡顿、删除后残留失效缩略图的问题。批量删除支持进度显示，完成后自动更新相册。"
+        "【优化】酒馆正文中的拼手气红包和均分红包同步到微信群聊后，会显示为带有正确金额和份数的红包卡片。",
+        "【优化】调整蜜语界面布局。"
     ]
 };
 
@@ -8421,6 +8413,11 @@ if (window.GGP_Loaded) {
             }
         }
 
+        if (content.startsWith('[群红包')) {
+            const groupPacket = parseWechatGroupRedPacket(content);
+            if (groupPacket) { Object.assign(msgObj, groupPacket); return; }
+        }
+
         // [红包] (支持多种格式)
         if (content.startsWith('[红包]')) {
             msgObj.type = 'redpacket';
@@ -8937,6 +8934,14 @@ if (window.GGP_Loaded) {
                     amount: msg.amount,
                     desc: msg.desc,
                     wish: msg.wish,
+                    ...(msg.isGroupPacket && {
+                        isGroupPacket: true,
+                        packetMode: msg.packetMode,
+                        packetCount: msg.packetCount,
+                        count: msg.count,
+                        claims: msg.claims,
+                        packetClaimCount: msg.packetClaimCount
+                    }),
                     callType: msg.callType,
                     quote: msg.quote,
                     wangxiangTaskData: msg.wangxiangTaskData,

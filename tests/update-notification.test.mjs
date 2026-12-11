@@ -6,13 +6,15 @@ const updateLog = JSON.parse(fs.readFileSync(new URL('../update-log.json', impor
 const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 const indexSource = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
 
-test('version 1.7.2 includes the approved album bulk deletion announcement', () => {
-    assert.equal(manifest.version, '1.7.2');
-    assert.ok(indexSource.includes("const ST_PHONE_VERSION = '1.7.2';"));
-    assert.deepEqual(Object.keys(updateLog.versions), ['1.7.2']);
-    const current = updateLog.versions['1.7.2'];
-    assert.equal(current.date, '2026-12-01');
-    assert.ok(current.items.some(item => item.includes('相册全选删除大量图片时卡顿')));
+test('version 1.7.3 includes the approved group packet and Honey layout announcements', () => {
+    assert.equal(manifest.version, '1.7.3');
+    assert.ok(indexSource.includes("const ST_PHONE_VERSION = '1.7.3';"));
+    assert.deepEqual(Object.keys(updateLog.versions), ['1.7.3']);
+    const current = updateLog.versions['1.7.3'];
+    assert.equal(current.date, '2026-12-11');
+    assert.equal(current.items.length, 2);
+    assert.match(current.items[0], /酒馆正文.*红包.*微信群聊/);
+    assert.match(current.items[1], /蜜语.*布局/);
     assert.match(indexSource, /if \(!notes\?\.items\?\.length\) return false;/);
 });
 

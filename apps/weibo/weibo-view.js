@@ -793,7 +793,7 @@ export class WeiboView {
         }
 
         const html = `
-            <div class="weibo-app weibo-subpage" style="display: flex; flex-direction: column; height: 100%;">
+            <div class="weibo-app weibo-subpage" ${this.entrySource?.appId === 'wechat' ? 'data-wechat-share-detail' : ''} style="display: flex; flex-direction: column; height: 100%;">
                 <!-- 导航栏（固定） -->
                 <div class="weibo-nav-bar" style="position: relative; flex-shrink: 0;">
                     <div class="weibo-nav-left">

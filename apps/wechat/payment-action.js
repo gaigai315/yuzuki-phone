@@ -19,3 +19,30 @@ export function captureWechatPaymentState(message = {}) {
     return Object.fromEntries(fields.map(key => [key, message[key] === undefined ? null
         : JSON.parse(JSON.stringify(message[key]))]));
 }
+
+export function parseWechatGroupRedPacket(content) {
+    const detailedGroupRedPacketMatch = content.match(/\[群红包\s*[｜|]\s*类型[：:]\s*(拼手气红包|均分红包|平均分红包)\s*[｜|]\s*总金额[：:]\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*[｜|]\s*红包个数[：:]\s*(\d+)\s*\](?:\s*[（(]\s*状态[：:]\s*(未领取|部分领取|已领取|已领完|已退回)[^）)]*[）)])?/);
+    if (detailedGroupRedPacketMatch) {
+        const packetType = String(detailedGroupRedPacketMatch[1] || '').trim();
+        const amount = Number.parseFloat(detailedGroupRedPacketMatch[2] || 0);
+        const packetCount = Math.max(0, Number.parseInt(detailedGroupRedPacketMatch[3] || 0, 10) || 0);
+        const statusText = String(detailedGroupRedPacketMatch[4] || '').trim();
+        const status = statusText === '已退回'
+            ? 'refunded'
+            : (statusText === '已领取' || statusText === '已领完' ? 'opened' : 'sent');
+        return {
+            type: 'redpacket',
+            isGroupPacket: true,
+            packetMode: packetType === '拼手气红包' ? 'group_lucky' : 'group_average',
+            amount: Number.isFinite(amount) ? amount.toFixed(2) : '0.00',
+            count: packetCount,
+            packetCount,
+            claims: [],
+            packetClaimCount: 0,
+            wish: '恭喜发财，大吉大利',
+            status,
+            content: '[群红包]'
+        };
+    }
+    return null;
+}

@@ -1466,6 +1466,41 @@ export class WechatApp {
     border-color: rgba(194, 188, 183, 0.92) rgba(255, 255, 255, 0.68) transparent transparent;
 }
 
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"] {
+    background: #1c1924 !important;
+    border: 1px solid #393442 !important;
+    border-radius: 14px 14px 14px 3px !important;
+    padding: 10px 14px !important;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"] .wechat-call-translation-source {
+    padding: 1px 28px 9px 0;
+    color: #f3eff8 !important;
+    -webkit-text-fill-color: #f3eff8 !important;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"] .wechat-call-translation-target {
+    background: transparent !important;
+    border: 0 !important;
+    border-top: 1px dashed #45404e !important;
+    border-radius: 0;
+    padding: 9px 0 0;
+    gap: 7px;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"].wechat-inner-os-bubble .wechat-call-translation-target {
+    padding-right: 18px;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"] .wechat-call-translation-label {
+    padding: 0 4px;
+    border: 1px solid #5a506c;
+    border-radius: 3px;
+    background: #393041;
+    color: #dbc9f4 !important;
+    -webkit-text-fill-color: #dbc9f4 !important;
+}
+#phone-panel-content .phone-screen .wechat-app .wechat-call-translation-card[data-call-type="voice"] .wechat-call-translation-text {
+    color: #b6aec2 !important;
+    -webkit-text-fill-color: #b6aec2 !important;
+}
+
 .wechat-inner-os-wrapper {
     position: relative;
     display: inline-block;
