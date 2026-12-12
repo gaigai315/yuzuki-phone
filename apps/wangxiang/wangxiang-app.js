@@ -1198,10 +1198,9 @@ export class WangxiangApp {
         if (!added) throw new Error('任务卡片发送失败');
         wechatApp.enqueueExternalMessageForAI?.(chat.id);
 
-        wechatApp.currentChat = chat;
-        window.currentWechatApp = wechatApp;
-        window.dispatchEvent(new CustomEvent('phone:openApp', { detail: { appId: 'wechat' } }));
-        setTimeout(() => wechatApp.openChat?.(chat.id), 0);
+        window.dispatchEvent(new CustomEvent('phone:openApp', {
+            detail: { appId: 'wechat', wechatChatId: chat.id }
+        }));
         return { task, contact, chat };
     }
 

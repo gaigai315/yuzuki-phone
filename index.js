@@ -12247,7 +12247,7 @@ if (window.GGP_Loaded) {
 
             // 监听打开APP
             window.addEventListener('phone:openApp', (e) => {
-                const { appId, view } = e.detail || {};
+                const { appId, view, wechatChatId } = e.detail || {};
                 const homeGuardUntil = Number.parseInt(String(window.VirtualPhone?._homeReturnGuardUntil || '0'), 10) || 0;
                 if (Date.now() < homeGuardUntil) {
                     return;
@@ -12309,7 +12309,11 @@ if (window.GGP_Loaded) {
 
                                 const renderWechatApp = (retry = false) => {
                                     try {
-                                        wechatApp.render();
+                                        if (wechatChatId) {
+                                            wechatApp.openChat(wechatChatId);
+                                        } else {
+                                            wechatApp.render();
+                                        }
                                     } catch (renderError) {
                                         if (!retry && /Cannot read properties of null|Cannot read property/i.test(String(renderError?.message || renderError))) {
                                             console.warn('⚠️ [微信] 首次渲染遇到移动端 DOM 时序问题，下一帧重试:', renderError);

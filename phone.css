@@ -11276,6 +11276,8 @@ input:checked + .toggle-slider:before {
     text-shadow: none !important;
 }
 
+#phone-panel-content .phone-screen :is(.wechat-app .message-wangxiang-task-card, #wechat-wangxiang-task-modal > [role="dialog"]),
+#phone-panel-content .phone-screen :is(.wechat-app .message-wangxiang-task-card, #wechat-wangxiang-task-modal > [role="dialog"]) :not(i),
 #phone-panel-content .phone-screen :is(.wechat-app .message-weibo-card, #wechat-weibo-preview-modal > div, .weibo-app[data-wechat-share-detail]),
 #phone-panel-content .phone-screen :is(.wechat-app .message-weibo-card, #wechat-weibo-preview-modal > div, .weibo-app[data-wechat-share-detail]) * {
     color: #000 !important;
