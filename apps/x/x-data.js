@@ -1228,9 +1228,24 @@ export class XData {
         return message;
     }
 
-    async generateDirectMessageReply(threadId) {
+    _buildDirectMessagePostContext(accountKey) {
+        if (!accountKey || !this.getFollowedAccountKeys().includes(accountKey)) return '';
+        const blocks = this.getFollowingPosts()
+            .filter(post => this._resolveDirectMessageParticipant(post).key === accountKey)
+            .map(post => {
+                const content = String(post.content || '').trim();
+                const comments = this._formatXCommentSection(post);
+                return [content && `正文：${content}`, comments].filter(Boolean).join('\n');
+            })
+            .filter(Boolean);
+        return blocks.map((block, index) => `【你的公开帖子 ${index + 1}】\n${block}`).join('\n\n');
+    }
+
+    async generateDirectMessageReply(threadId, isCurrent = () => true) {
         const thread = this.getDirectMessageThread(threadId);
         if (!thread) throw new Error('没有找到这段私信');
+        const last = thread.messages.at(-1);
+        if (last?.from !== 'me') return null;
 
         const apiManager = typeof window !== 'undefined' ? window.VirtualPhone?.apiManager : null;
         if (!apiManager) throw new Error('API Manager 未初始化');
@@ -1241,26 +1256,36 @@ export class XData {
             : participant.accountType === 'advertiser'
                 ? '广告账号'
                 : '个人账号';
-        const sourcePost = String(thread.sourcePost?.content || '').trim();
+        const postContext = this._buildDirectMessagePostContext(participant.key);
         const profile = this.getProfile();
         const userName = String(profile.nickname || this.getCurrentUserName() || 'X 用户').trim() || 'X 用户';
-        const recentMessages = thread.messages.slice(-20).map((message) => ({
-            role: message.from === 'them' ? 'assistant' : 'user',
-            content: String(message.text || '').trim(),
-            isPhoneMessage: true
-        })).filter((message) => message.content);
+        let start = thread.messages.length - 1;
+        while (start > 0 && thread.messages[start - 1].from === 'me') start--;
+        start = Math.min(start, Math.max(0, thread.messages.length - 20));
+        const recentMessages = [];
+        for (const message of thread.messages.slice(start)) {
+            const content = String(message.text || '').trim();
+            if (!content) continue;
+            const role = message.from === 'them' ? 'assistant' : 'user';
+            const previous = recentMessages.at(-1);
+            if (role === 'user' && previous?.role === 'user') {
+                previous.content += '\n' + content;
+            } else {
+                recentMessages.push({ role, content, isPhoneMessage: true });
+            }
+        }
         const messages = [
             {
                 role: 'system',
                 content: [
                     `你正在扮演 X 用户“${participant.name || 'X 用户'}”，账号类型是${accountLabel}。`,
-                    sourcePost ? `用户是从你的这条公开帖子进入私信的：${sourcePost}` : '',
                     `正在与你私信的人叫“${userName}”。`,
-                    '请根据已有私信自然回复最后一条用户消息。',
+                    '请结合已有私信，对用户最后连续发送的一条或多条消息一起自然回复。',
                     '只返回一条简洁自然的纯文字私信，不要输出标签、角色名、引号、旁白、动作描写、图片、语音、视频或通话内容。'
                 ].filter(Boolean).join('\n'),
                 isPhoneMessage: true
             },
+            ...(postContext ? [{ role: 'system', content: postContext, isPhoneMessage: true }] : []),
             ...recentMessages
         ];
 
@@ -1276,12 +1301,13 @@ export class XData {
 
         const rawText = String(result.summary || result.content || result.text || '').trim();
         const filteredText = String(applyPhoneTagFilter(rawText, { storage: this.storage }) || '').trim();
-        const replyText = (filteredText || rawText)
+        const replyText = filteredText
             .replace(/<think>[\s\S]*?<\/think>/gi, '')
             .replace(/^\s*[“"']|[”"']\s*$/g, '')
             .trim()
             .slice(0, 1000);
         if (!replyText) throw new Error('X 私信没有返回有效文字');
+        if (!isCurrent() || this.getDirectMessageThread(threadId)?.messages.at(-1)?.id !== last.id) return null;
         return this.addDirectMessage(thread.id, 'them', replyText);
     }
 
@@ -1521,6 +1547,13 @@ export class XData {
             .filter(Boolean);
         if (images.length > 0) lines.push(`配图：${images.join(' ')}`);
 
+        const comments = this._formatXCommentSection(post);
+        if (comments) lines.push(comments);
+        return lines.join('\n');
+    }
+
+    _formatXCommentSection(post) {
+        const lines = [];
         const comments = Array.isArray(post.commentList) ? post.commentList : [];
         if (comments.length > 0) {
             const namesByTarget = new Map();
@@ -1531,7 +1564,8 @@ export class XData {
             lines.push('评论区：');
             comments.forEach(comment => {
                 const name = String(comment?.name || 'X 用户').trim() || 'X 用户';
-                const replyTo = namesByTarget.get(String(comment?.replyTo || '')) || String(comment?.replyTo || '').replace(/^@/, '');
+                const target = String(comment?.replyTo || comment?.parentId || '');
+                const replyTo = namesByTarget.get(target) || String(comment?.replyTo || '').replace(/^@/, '');
                 const text = String(comment?.text || '').trim();
                 if (text) lines.push(`${name}${replyTo ? ` 回复 ${replyTo}` : ''}：${text}`);
             });

@@ -39,7 +39,8 @@ export class XView {
         this._activeForwardOverlayClose = null;
         this._activePostMenuClose = null;
         this.activeDirectMessageId = null;
-        this._sendingDirectMessageThreadIds = new Set();
+        this._sendingDirectMessageThreadIds = new Map();
+        this._dmTimers = new Map();
         this._pendingReactionPostIds = new Set();
         this._loadingMorePostIds = new Set();
         this._pendingCommentReactionIds = new Set();
@@ -988,6 +989,7 @@ export class XView {
                         <span>
                             <strong>${this._escapeHtml(participant.name || 'X 用户')}</strong>
                             ${this.renderVerified(participant.accountType)}
+                            <span class="xapp-dm-light" role="status"></span>
                         </span>
                         <small>私信</small>
                     </div>
@@ -1367,19 +1369,32 @@ export class XView {
         root.querySelector('.xapp-dm-back')?.addEventListener('click', () => this.returnToDirectMessageList());
         const input = root.querySelector('#xapp-dm-input');
         const sendButton = root.querySelector('#xapp-dm-send');
-        input?.addEventListener('input', () => this.syncDirectMessageSendState(root));
+        const threadId = this.activeDirectMessageId;
+        const syncComposer = () => {
+            if (threadId !== this.activeDirectMessageId) return;
+            if (this._dmTimers.has(threadId)) {
+                this.scheduleDirectReply(threadId, root, input.matches(':focus') || !!input.value.trim());
+            }
+            this.syncDirectMessageSendState(root);
+        };
+        input?.addEventListener('focus', syncComposer);
+        input?.addEventListener('blur', syncComposer);
+        input?.addEventListener('input', syncComposer);
         input?.addEventListener('keydown', (event) => {
             if (event.key !== 'Enter' || event.isComposing) return;
             event.preventDefault();
             this.submitDirectMessage(root);
         });
         sendButton?.addEventListener('click', () => this.submitDirectMessage(root));
-        this.syncDirectMessageSendState(root);
+        if (input) syncComposer();
         this.scrollDirectMessagesToBottom(root, false);
     }
 
     returnToDirectMessageList() {
         if (this.currentPage !== 'chat' || !this.activeDirectMessageId) return false;
+        if (this._dmTimers.get(this.activeDirectMessageId) === null) {
+            this.scheduleDirectReply(this.activeDirectMessageId, null);
+        }
         this.activeDirectMessageId = null;
         this.render();
         return true;
@@ -1395,45 +1410,75 @@ export class XView {
 
         const result = this.app.xData.deleteDirectMessageThread(threadId);
         if (!result.success) return false;
-        this._sendingDirectMessageThreadIds.delete(String(threadId || ''));
+        this.clearDirectReply(threadId);
         if (this.activeDirectMessageId === threadId) this.activeDirectMessageId = null;
         this.app.phoneShell.showNotification?.('X 私信', `已删除与 ${participantName} 的会话`, '✓');
         this.render();
         return true;
     }
 
+    clearDirectReply(threadId) {
+        clearTimeout(this._dmTimers.get(threadId));
+        this._dmTimers.delete(threadId);
+        this._sendingDirectMessageThreadIds.delete(threadId);
+    }
+
+    clearDirectReplies() {
+        this._dmTimers.forEach(timer => clearTimeout(timer));
+        this._dmTimers.clear();
+        this._sendingDirectMessageThreadIds.clear();
+    }
+
+    scheduleDirectReply(threadId, root, paused = false) {
+        clearTimeout(this._dmTimers.get(threadId));
+        const timer = paused ? null : setTimeout(() => this.requestDirectReply(threadId, root), 6000);
+        this._dmTimers.set(threadId, timer);
+    }
+
     async submitDirectMessage(root = document.querySelector('.phone-view-current .xapp-root')) {
         const threadId = this.activeDirectMessageId;
         const input = root?.querySelector('#xapp-dm-input');
         const text = String(input?.value || '').trim();
-        if (!threadId || !input || !text || this._sendingDirectMessageThreadIds.has(threadId)) return null;
+        if (!threadId || !input || this._sendingDirectMessageThreadIds.has(threadId)) return null;
+        if (!text) return this.requestDirectReply(threadId, root);
 
         const userMessage = this.app.xData.addDirectMessage(threadId, 'me', text);
         if (!userMessage) return null;
         input.value = '';
-        this._sendingDirectMessageThreadIds.add(threadId);
+        input.focus();
+        this.scheduleDirectReply(threadId, root, input.matches(':focus'));
         this.refreshDirectMessageMessages(root);
         this.syncDirectMessageSendState(root);
-        input.focus();
+        return userMessage;
+    }
 
+    async requestDirectReply(threadId, root) {
+        if (this._sendingDirectMessageThreadIds.has(threadId)) return null;
+        this.clearDirectReply(threadId);
+        const thread = this.app.xData.getDirectMessageThread(threadId);
+        if (thread?.messages.at(-1)?.from !== 'me') return null;
+        const token = Symbol();
+        this._sendingDirectMessageThreadIds.set(threadId, token);
+        const isCurrent = () => this._sendingDirectMessageThreadIds.get(threadId) === token;
+        const update = () => {
+            if (this.currentPage !== 'chat' || this.activeDirectMessageId !== threadId) return;
+            const target = globalThis.document?.querySelector('.phone-view-current .xapp-root[data-page="chat"]') || root;
+            this.refreshDirectMessageMessages(target);
+            this.syncDirectMessageSendState(target);
+        };
         try {
-            const reply = await this.app.xData.generateDirectMessageReply(threadId);
-            return reply;
+            update();
+            return await this.app.xData.generateDirectMessageReply(threadId, isCurrent);
         } catch (error) {
+            if (!isCurrent()) return null;
             console.error('[X] 私信回复失败:', error);
-            this.app.phoneShell.showNotification?.('X 私信', error?.message || '回复失败，请稍后重试', '×');
+            this.app.phoneShell.showNotification?.('X 私信', `${error?.message || '回复失败'}，可直接点发送重试`, '×');
             return null;
         } finally {
-            this._sendingDirectMessageThreadIds.delete(threadId);
-            const activeRoot = typeof document !== 'undefined'
-                ? document.querySelector('.phone-view-current .xapp-root[data-page="chat"]')
-                : null;
-            if (this.currentPage === 'chat' && this.activeDirectMessageId === threadId) {
-                this.refreshDirectMessageMessages(activeRoot || root);
-                this.syncDirectMessageSendState(activeRoot || root);
-                (activeRoot || root)?.querySelector('#xapp-dm-input')?.focus();
-            } else if (this.currentPage === 'chat' && !this.activeDirectMessageId) {
-                this.render();
+            if (isCurrent()) {
+                this._sendingDirectMessageThreadIds.delete(threadId);
+                update();
+                if (this.currentPage === 'chat' && !this.activeDirectMessageId) this.render();
             }
         }
     }
@@ -1449,10 +1494,18 @@ export class XView {
     syncDirectMessageSendState(root = document.querySelector('.phone-view-current .xapp-root')) {
         const input = root?.querySelector('#xapp-dm-input');
         const sendButton = root?.querySelector('#xapp-dm-send');
-        if (sendButton) {
-            sendButton.disabled = this._sendingDirectMessageThreadIds.has(this.activeDirectMessageId)
-                || !String(input?.value || '').trim();
-        }
+        if (!sendButton) return;
+        const id = this.activeDirectMessageId;
+        const busy = this._sendingDirectMessageThreadIds.has(id);
+        const pending = this._dmTimers.has(id);
+        const unanswered = this.app.xData.getDirectMessageThread(id)?.messages.at(-1)?.from === 'me';
+        sendButton.disabled = busy || (!unanswered && !String(input?.value || '').trim());
+        const light = root.querySelector('.xapp-dm-light');
+        if (light) light.dataset.state = busy ? 'red' : this._dmTimers.get(id) != null ? 'yellow' : 'green';
+        const label = root.querySelector('.xapp-dm-header-copy small');
+        if (label) label.textContent = busy ? '正在回复' : pending
+            ? (this._dmTimers.get(id) === null ? '继续输入中' : '等待回复 · 可点发送立即请求')
+            : unanswered ? '未收到回复 · 可点发送重试' : '私信';
     }
 
     scrollDirectMessagesToBottom(root = document.querySelector('.phone-view-current .xapp-root'), smooth = true) {

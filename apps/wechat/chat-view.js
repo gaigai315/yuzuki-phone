@@ -20104,6 +20104,21 @@ ${callTranscript}`;
         }
     }
 
+    positionCallActionMenu(messagesDiv, bubbleEl, menuEl) {
+        const viewport = messagesDiv.getBoundingClientRect();
+        const bubble = bubbleEl.getBoundingClientRect();
+        const menu = menuEl.getBoundingClientRect();
+        // DOMRect 包含手机外壳缩放，写回定位时换回 CSS 像素。
+        const scale = menu.height / menuEl.offsetHeight;
+        if (!scale || !Number.isFinite(scale)) return;
+        const gap = 6 * scale;
+        const above = bubble.top - menu.height - gap;
+        const below = bubble.bottom + gap;
+        const preferred = above >= viewport.top ? above : below;
+        const top = Math.max(viewport.top, Math.min(preferred, viewport.bottom - menu.height));
+        menuEl.style.top = `${(top - menu.top) / scale}px`;
+    }
+
     // 🔥 新增：绑定通话界面中的气泡长按（编辑/删除）事件
     bindCallMessageLongPressEvents(messagesDiv, chatMessages) {
         if (!messagesDiv || messagesDiv._callLongPressBound) return;
@@ -20122,7 +20137,7 @@ ${callTranscript}`;
             menuEl.className = 'wechat-call-action-menu';
             menuEl.style.cssText = `
                 position: absolute;
-                top: -36px;
+                top: 0;
                 ${isRight ? 'right: 0;' : 'left: 0;'}
                 z-index: 1000;
                 display: flex;
@@ -20141,6 +20156,7 @@ ${callTranscript}`;
             `;
 
             bubbleEl.appendChild(menuEl);
+            this.positionCallActionMenu(messagesDiv, bubbleEl, menuEl);
 
             menuEl.querySelectorAll('.call-action-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {

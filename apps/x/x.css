@@ -1254,6 +1254,26 @@
     white-space: nowrap;
 }
 
+#phone-panel-content .phone-screen .xapp-dm-light {
+    flex: 0 0 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #34c759;
+    box-shadow: 0 0 4px rgba(52, 199, 89, 0.6);
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+#phone-panel-content .phone-screen .xapp-dm-light[data-state="yellow"] {
+    background: #ffcc00;
+    box-shadow: 0 0 4px rgba(255, 204, 0, 0.6);
+}
+
+#phone-panel-content .phone-screen .xapp-dm-light[data-state="red"] {
+    background: #ff3b30;
+    box-shadow: 0 0 4px rgba(255, 59, 48, 0.62);
+}
+
 #phone-panel-content .phone-screen .xapp-dm-header-copy small {
     color: var(--xapp-muted);
     font-size: 9.5px;

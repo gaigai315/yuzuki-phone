@@ -118,7 +118,7 @@ export class XApp {
         this.view.composeSessionId += 1;
         this.view.currentReplyCommentId = null;
         this.view.activeDirectMessageId = null;
-        this.view._sendingDirectMessageThreadIds?.clear?.();
+        this.view.clearDirectReplies();
         this.view._pendingReactionPostIds?.clear?.();
         this.view._loadingMorePostIds?.clear?.();
         this.view._pendingCommentReactionIds?.clear?.();
@@ -129,7 +129,7 @@ export class XApp {
         this.view.closeAIParseFailure?.();
         this.view.closePostMenu();
         this.view.closeForwardDialog();
-        this.view._sendingDirectMessageThreadIds?.clear?.();
+        this.view.clearDirectReplies();
         this.view._pendingReactionPostIds?.clear?.();
         this.view._loadingMorePostIds?.clear?.();
         this.view._pendingCommentReactionIds?.clear?.();

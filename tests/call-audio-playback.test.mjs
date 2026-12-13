@@ -4,6 +4,22 @@ import { callLineStarts, playCallClip } from '../config/call-audio.js';
 import { ChatView } from '../apps/wechat/chat-view.js';
 import { PhoneCallView } from '../apps/phone/phone-view.js';
 
+test('call action menu stays inside the visible transcript at different phone scales', () => {
+    const view = Object.create(ChatView.prototype);
+    for (const scale of [1, 0.75, 2]) {
+        const rect = (top, bottom) => ({
+            getBoundingClientRect: () => ({
+                top: 100 + top * scale, bottom: 100 + bottom * scale, height: (bottom - top) * scale,
+            }),
+        });
+        for (const [start, end, expected] of [[4, 44, 50], [155, 195, 119], [-10, 250, 170]]) {
+            const menu = { ...rect(start, start + 30), offsetHeight: 30, style: {} };
+            view.positionCallActionMenu(rect(0, 200), rect(start, end), menu);
+            assert.equal(start + parseFloat(menu.style.top), expected);
+        }
+    }
+});
+
 class Player extends EventTarget {
     readyState = 1;
     duration = 10;

@@ -506,6 +506,167 @@ test('X feed posts reuse a matching WeChat contact avatar', () => {
     }
 });
 
+function createDmComposer() {
+    const data = new XData(new MemoryStorage());
+    const thread = data.getOrCreateDirectMessageThread(createTestPost());
+    const view = new XView({ xData: data, phoneShell: {} });
+    view.currentPage = 'chat';
+    view.activeDirectMessageId = thread.id;
+    const listeners = {};
+    const input = {
+        value: '', focused: false,
+        focus() { this.focused = true; listeners.focus(); },
+        blur() { this.focused = false; listeners.blur(); },
+        input() { listeners.input(); },
+        matches(selector) { return selector === ':focus' && this.focused; },
+        addEventListener(type, fn) { listeners[type] = fn; },
+    };
+    const button = { addEventListener() {} };
+    const light = { dataset: {} };
+    const root = {
+        querySelectorAll: () => [],
+        querySelector: selector => ({
+            '#xapp-dm-input': input, '#xapp-dm-send': button, '.xapp-dm-light': light,
+        })[selector],
+    };
+    view.bindDirectMessageEvents(root);
+    return { data, view, input, button, light, root, id: thread.id };
+}
+
+test('X DM batches messages for six seconds, pausing for a draft and locking during generation', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { data, view, input, button, light, root, id } = createDmComposer();
+    let calls = 0;
+    data.generateDirectMessageReply = async () => {
+        calls++;
+        await Promise.resolve();
+        return data.addDirectMessage(id, 'them', '收到');
+    };
+    assert.equal(button.disabled, true);
+    input.value = '第一条';
+    await view.submitDirectMessage(root);
+    assert.equal(light.dataset.state, 'green');
+    t.mock.timers.tick(7000);
+    assert.equal(calls, 0);
+    input.blur();
+    assert.equal(light.dataset.state, 'yellow');
+    assert.equal(button.disabled, false);
+    t.mock.timers.tick(5000);
+    input.focus();
+    assert.equal(light.dataset.state, 'green');
+    t.mock.timers.tick(7000);
+    assert.equal(calls, 0);
+    input.value = '第二条';
+    input.input();
+    input.blur();
+    assert.equal(light.dataset.state, 'green');
+    t.mock.timers.tick(7000);
+    await view.submitDirectMessage(root);
+    input.blur();
+    assert.equal(light.dataset.state, 'yellow');
+    t.mock.timers.tick(5999);
+    assert.equal(calls, 0);
+    t.mock.timers.tick(1);
+    assert.equal(light.dataset.state, 'red');
+    assert.equal(button.disabled, true);
+    await view.submitDirectMessage(root);
+    await Promise.resolve();
+    assert.equal(calls, 1);
+    assert.equal(light.dataset.state, 'green');
+    assert.equal(button.disabled, true);
+    assert.deepEqual(data.getDirectMessageThread(id).messages.map(m => m.text), ['第一条', '第二条', '收到']);
+});
+
+test('X DM empty send retries saved messages after empty output or failure without duplicates', async t => {
+    const { data, view, input, button, root, id } = createDmComposer();
+    const previous = globalThis.window;
+    t.after(() => {
+        view.clearDirectReplies();
+        if (previous === undefined) delete globalThis.window;
+        else globalThis.window = previous;
+    });
+    t.mock.method(console, 'error', () => {});
+    const results = [{ success: true, content: ' ' }, { success: false, error: '失败' }, { success: true, content: '回复' }];
+    globalThis.window = { VirtualPhone: { apiManager: { callAI: async () => results.shift() } } };
+    input.value = '你好';
+    await view.submitDirectMessage(root);
+    for (let i = 0; i < 2; i++) {
+        await view.submitDirectMessage(root);
+        assert.equal(button.disabled, false);
+        assert.equal(data.getDirectMessageThread(id).messages.length, 1);
+    }
+    view.clearDirectReplies();
+    view.syncDirectMessageSendState(root);
+    assert.equal(button.disabled, false);
+    await view.submitDirectMessage(root);
+    assert.deepEqual(data.getDirectMessageThread(id).messages.map(m => m.text), ['你好', '回复']);
+    assert.equal(button.disabled, true);
+});
+
+test('X DM ignores late replies after clearing pending work or deleting a thread', async t => {
+    const { data, view, root, id } = createDmComposer();
+    const previous = globalThis.window;
+    t.after(() => {
+        if (previous === undefined) delete globalThis.window;
+        else globalThis.window = previous;
+    });
+    let finish;
+    globalThis.window = { VirtualPhone: { apiManager: { callAI: () => new Promise(resolve => { finish = resolve; }) } } };
+    data.addDirectMessage(id, 'me', '你好');
+    const first = view.submitDirectMessage(root);
+    view.activeDirectMessageId = 'another-thread';
+    view.clearDirectReplies();
+    finish({ success: true, content: '旧回复' });
+    await first;
+    assert.equal(data.getDirectMessageThread(id).messages.length, 1);
+    view.activeDirectMessageId = id;
+    const second = view.submitDirectMessage(root);
+    data.deleteDirectMessageThread(id);
+    view.clearDirectReply(id);
+    finish({ success: true, content: '迟到的回复' });
+    await second;
+    assert.equal(data.getDirectMessageThread(id), null);
+});
+
+test('X DM injects only the followed participant’s saved posts and live comment threads', async t => {
+    const storage = new MemoryStorage();
+    const data = new XData(storage);
+    const posts = Array.from({ length: 6 }, (_, i) => createTestPost({
+        id: `post-${i}`, content: `历史正文${i}`, commentList: i ? [] : createTestPost().commentList,
+    }));
+    const other = createTestPost({
+        id: 'other', author: { name: 'Tibo', handle: '@other' },
+        content: '同名账号正文', commentList: [{ name: '其他人', text: '无关评论' }],
+    });
+    data.savePosts([...posts, other]);
+    data.toggleFollowPostAuthor(posts[0]);
+    data.toggleFollowPostAuthor(other);
+    const thread = data.getOrCreateDirectMessageThread(createTestPost({ content: '旧入口快照' }));
+    data.addDirectMessage(thread.id, 'me', '在吗');
+    data.addComment(posts[0].id, '刚补的评论', null, 'following');
+    const reloaded = new XData(storage);
+    const previous = globalThis.window;
+    t.after(() => {
+        if (previous === undefined) delete globalThis.window;
+        else globalThis.window = previous;
+    });
+    let request;
+    globalThis.window = { VirtualPhone: { apiManager: { callAI: async messages => {
+        request = messages.map(m => m.content).join('\n');
+        return { success: true, content: '在的' };
+    } } } };
+    await reloaded.generateDirectMessageReply(thread.id);
+    for (const post of posts) assert.equal(request.split(post.content).length, 2);
+    assert.match(request, /Luna：主评论/);
+    assert.match(request, /Kai 回复 Luna：楼中楼/);
+    assert.match(request, /刚补的评论/);
+    assert.doesNotMatch(request, /旧入口快照|进入私信|同名账号正文|无关评论/);
+    reloaded.toggleFollowPostAuthor(posts[0]);
+    reloaded.addDirectMessage(thread.id, 'me', '再聊聊');
+    await reloaded.generateDirectMessageReply(thread.id);
+    assert.doesNotMatch(request, /历史正文|旧入口快照|主评论|同名账号正文|公开帖子/);
+});
+
 test('X direct messages persist user text and one plain-text AI reply', async () => {
     const storage = new MemoryStorage();
     const data = new XData(storage);
@@ -536,6 +697,16 @@ test('X direct messages persist user text and one plain-text AI reply', async ()
         assert.equal(requestOptions.appId, 'x');
         assert.ok(requestMessages.some((message) => /只返回一条简洁自然的纯文字私信/.test(message.content)));
         assert.ok(requestMessages.some((message) => message.content === '可以私下聊聊吗？'));
+
+        const batch = ['第一条', '第二条', '第三条'];
+        for (const text of batch) data.addDirectMessage(thread.id, 'me', text);
+        await data.generateDirectMessageReply(thread.id);
+        assert.deepEqual(requestMessages.filter(m => m.role !== 'system').map(m => [m.role, m.content]), [
+            ['user', '可以私下聊聊吗？'],
+            ['assistant', '当然，可以聊聊。'],
+            ['user', batch.join('\n')],
+        ]);
+        assert.deepEqual(new XData(storage).getDirectMessageThread(thread.id).messages.slice(2, 5).map(m => m.text), batch);
     } finally {
         if (previousWindow === undefined) delete globalThis.window;
         else globalThis.window = previousWindow;
