@@ -6971,11 +6971,11 @@ export class WechatApp {
             return raw.endsWith('/') ? raw : `${raw}/`;
         };
 
-        const configured = normalizeBase(window.VirtualPhone?.extensionBaseUrl);
+        const configured = normalizeBase(globalThis.window?.VirtualPhone?.extensionBaseUrl);
         if (configured) return configured;
 
         const metaBase = normalizeBase(new URL('../../', import.meta.url).href);
-        const runtimePath = String(window.location?.pathname || '');
+        const runtimePath = String(globalThis.window?.location?.pathname || '');
         const runtimeMatch = runtimePath.match(/(\/scripts\/extensions\/third-party\/)([^/]+)(\/)/i);
         const metaMatch = metaBase.match(/(\/scripts\/extensions\/third-party\/)([^/]+)(\/)/i);
         if (!runtimeMatch || !metaMatch || runtimeMatch[2] === metaMatch[2]) {
@@ -7445,6 +7445,10 @@ export class WechatApp {
             return `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(userAvatar)}" data-avatar-src="${escapeAttr(userAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler}"></span>`;
         }
 
+        const fallbackHtml = defaultEmoji === '👤'
+            ? `<div style="width:100%;height:100%;border-radius:inherit;background:center/cover no-repeat url(&quot;${escapeAttr(this._getWechatAssetUrl('backgrounds/wxcstx.jpg'))}&quot;);"></div>`
+            : initialHtml;
+
         let autoAvatar = '';
         if (this._shouldApplyContactPoolAvatar(defaultEmoji, fallbackName)) {
             const resolvedGender = this._resolveContactGenderByName(fallbackName);
@@ -7456,21 +7460,21 @@ export class WechatApp {
         // 用户自定义头像优先；如果图片资源被删除/失效，自动回退到性别默认头像。
         if (this._isCustomAvatarValue(avatarStr) && !this._isWechatAvatarPoolAssetValue(avatarStr)) {
             if (this._missingAvatarPaths.has(this._normalizeAvatarPathForLookup(avatarStr))) return autoAvatar
-                ? `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(autoAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="this.remove();"></span>`
-                : initialHtml;
+                ? `<span style="display:block;position:relative;width:100%;height:100%;">${fallbackHtml}<img src="${escapeAttr(autoAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="this.remove();"></span>`
+                : fallbackHtml;
             const errorHandler = 'window.VirtualPhone?.wechatApp?.handleWechatAvatarImageError?.(this)';
             if (autoAvatar) {
-                return `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(avatarStr)}" data-avatar-src="${escapeAttr(avatarStr)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler};this.onerror=function(){this.remove();};this.src='${escapeAttr(autoAvatar)}';"></span>`;
+                return `<span style="display:block;position:relative;width:100%;height:100%;">${fallbackHtml}<img src="${escapeAttr(avatarStr)}" data-avatar-src="${escapeAttr(avatarStr)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler};this.onerror=function(){this.remove();};this.src='${escapeAttr(autoAvatar)}';"></span>`;
             }
-            return `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(avatarStr)}" data-avatar-src="${escapeAttr(avatarStr)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler}"></span>`;
+            return `<span style="display:block;position:relative;width:100%;height:100%;">${fallbackHtml}<img src="${escapeAttr(avatarStr)}" data-avatar-src="${escapeAttr(avatarStr)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler}"></span>`;
         }
 
         // 联系人头像池：无自定义头像时，按性别随机分配（稳定映射）
         if (autoAvatar) {
-            return `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(autoAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="this.remove();"></span>`;
+            return `<span style="display:block;position:relative;width:100%;height:100%;">${fallbackHtml}<img src="${escapeAttr(autoAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="this.remove();"></span>`;
         }
 
-        return initialHtml;
+        return fallbackHtml;
     }
 
     syncMusicListenHeaderIndicator(chatId = '') {
@@ -10899,7 +10903,7 @@ export class WechatApp {
                     resultsHtml += '<div style="font-size:12px;color:#888;padding:15px 15px 5px;">聊天</div>';
                     resultsHtml += chats.map(chat => `
                     <div class="chat-item" data-chat-id="${chat.id}" style="padding: 8px 15px; cursor:pointer;">
-                        <div class="chat-avatar" style="width:36px;height:36px;">${this.renderAvatar(chat.avatar, '👤', chat.name)}</div>
+                        <div class="chat-avatar" style="width:36px;height:36px;">${this.renderAvatar(chat.avatar, chat.type === 'group' ? '👥' : '👤', chat.name)}</div>
                         <div class="chat-info">
                             <div class="chat-name">${chat.name}</div>
                             <div class="chat-last-msg">${chat.lastMessage}</div>

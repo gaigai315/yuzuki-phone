@@ -1726,7 +1726,7 @@ if (window.GGP_Loaded) {
         return '';
     }
 
-    const _DEFAULT_WECHAT_FRIEND_AVATAR = new URL('apps/wechat/avatars/male001.png', ST_PHONE_BASE_URL).href;
+    const _DEFAULT_WECHAT_FRIEND_AVATAR = new URL('apps/wechat/backgrounds/wxcstx.jpg', ST_PHONE_BASE_URL).href;
 
     function _resolveWechatNotificationAvatar(wechatData, chat, existingContact, data = {}) {
         const isGroup = (chat?.type === 'group') || String(data?.chatType || '').toLowerCase() === 'group';
@@ -1767,20 +1767,6 @@ if (window.GGP_Loaded) {
                 const fromMap = _normalizeWechatAvatarPath(autoMap[key]);
                 if (fromMap) return fromMap;
             }
-        }
-
-        // 4) 好友兜底默认头像（群聊不强行套好友头像）
-        if (!isGroup) {
-            let gender = 'unknown';
-            for (const key of keySet) {
-                const g = String(wechatData.getContactGender?.(key) || '').trim().toLowerCase();
-                if (g === 'male' || g === 'female') {
-                    gender = g;
-                    break;
-                }
-            }
-            const fallbackFile = gender === 'female' ? 'female001.png' : 'male001.png';
-            return new URL(`apps/wechat/avatars/${fallbackFile}`, ST_PHONE_BASE_URL).href;
         }
 
         return isGroup ? '' : _DEFAULT_WECHAT_FRIEND_AVATAR;
