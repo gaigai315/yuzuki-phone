@@ -1,3 +1,14 @@
+export function getWechatChatMinute(chat) {
+    const stamp = Number(chat?.timestamp) || 0;
+    const date = parseCalendarDate(chat?.date) || getDateFromTimestamp(stamp);
+    if (!date) return -Infinity;
+    const time = String(chat?.time || '').match(/^\s*([01]?\d|2[0-3])[:：]([0-5]\d)/);
+    const fallback = new Date(stamp);
+    const minute = time ? Number(time[1]) * 60 + Number(time[2])
+        : (stamp && Number.isFinite(fallback.getTime()) ? fallback.getHours() * 60 + fallback.getMinutes() : 0);
+    return getCalendarDayNumber(date) * 1440 + minute;
+}
+
 function parseCalendarDate(value) {
     const match = String(value || '').trim().match(/^(\d{1,8})\s*(?:年|[-/])\s*(\d{1,2})\s*(?:月|[-/])\s*(\d{1,2})\s*日?$/);
     if (!match) return null;
@@ -16,7 +27,7 @@ function parseCalendarDate(value) {
 
 function getDateFromTimestamp(timestamp) {
     const numericTimestamp = Number(timestamp);
-    if (!Number.isFinite(numericTimestamp) || numericTimestamp <= 0) return null;
+    if (!Number.isFinite(numericTimestamp) || numericTimestamp === 0) return null;
 
     const date = new Date(numericTimestamp);
     if (Number.isNaN(date.getTime())) return null;

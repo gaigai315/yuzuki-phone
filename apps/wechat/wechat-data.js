@@ -10,6 +10,7 @@
  * Copyright (c) yuzuki. All rights reserved.
  * ======================================================== */
 // 微信数据管理
+import { sortChatsLikeWechat } from './inline-reply-order.js';
 import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { captureWechatPaymentState } from './payment-action.js';
 import { excludeWechatGroupSelfMembers } from './group-invitation.js';
@@ -3111,25 +3112,14 @@ export class WechatData {
     }
     
     getChatList() {
-        // 🔥 按时间排序：最新消息的聊天在最前面
-        // 使用 chat.timestamp，不读取消息（保持懒加载）
+        // 仅使用会话摘要中的剧情时间，保持消息懒加载。
         const chats = this._normalizeChatList(this.data?.chats || []);
         const identityChanged = this._syncSingleChatContactNames(chats, this.data?.contacts || []);
         if (identityChanged || chats.length !== (Array.isArray(this.data?.chats) ? this.data.chats.length : 0)) {
             this.data.chats = chats;
             this.saveData();
         }
-        return [...chats].sort((a, b) => {
-            const pinA = Number(a.pinnedAt || 0) || 0;
-            const pinB = Number(b.pinnedAt || 0) || 0;
-            if (pinA > 0 || pinB > 0) {
-                if (pinA > 0 && pinB > 0) return pinA - pinB;
-                return pinA > 0 ? -1 : 1;
-            }
-            const timeA = a.timestamp || 0;
-            const timeB = b.timestamp || 0;
-            return timeB - timeA; // 降序排列（时间戳越大的越靠前）
-        });
+        return sortChatsLikeWechat(chats);
     }
 
     setChatPinned(chatId, pinned = true) {

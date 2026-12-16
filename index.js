@@ -9325,7 +9325,7 @@ if (window.GGP_Loaded) {
     ].join(',');
     // <phone> 和来电标记的显示由酒馆导入正则控制，不参与插件的隐藏或尾部裁剪。
     const PHONE_RAW_PROTOCOL_BOUNDARY_REGEX = /(?:(?:<|＜|&lt;)\s*\/?\s*(?:wechat|music|weibo|短信|任务进度|线上支付)(?=[\s/>＞]|&gt;)[^>＞]*?(?:>|＞|&gt;))|PHONE_CHAT_MODE/i;
-    const PHONE_PROTOCOL_SUFFIX_TEXT_REGEX = /(?:<|＜)\s*\/?\s*(?:wechat|music|weibo|短信|任务进度|线上支付)(?=[\s/>＞])[^>＞]*(?:>|＞)|PHONE_CHAT_MODE/i;
+    const PHONE_PROTOCOL_SUFFIX_TEXT_REGEX = /(?:<|＜)\s*(\/?)\s*(wechat|music|weibo|短信|任务进度|线上支付)(?:\s+[^<>＜＞]*)?(?:>|＞)|PHONE_CHAT_MODE/gi;
     function shouldPreservePhoneMessageDom(root) {
         return !!root?.querySelector?.(PHONE_STATEFUL_MESSAGE_SELECTOR);
     }
@@ -9335,35 +9335,43 @@ if (window.GGP_Loaded) {
             return false;
         }
 
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        let textNode = walker.nextNode();
-        while (textNode) {
-            const parent = textNode.parentElement;
-            if (!parent?.closest?.(PHONE_PROTOCOL_TEXT_SKIP_SELECTOR)) {
-                const match = PHONE_PROTOCOL_SUFFIX_TEXT_REGEX.exec(String(textNode.nodeValue || ''));
-                if (match) {
-                    const range = document.createRange();
-                    range.setStart(textNode, match.index);
-                    range.setEnd(root, root.childNodes.length);
-                    range.deleteContents();
-                    range.detach?.();
-
-                    while (root.lastElementChild) {
-                        const last = root.lastElementChild;
-                        if (last.matches(PHONE_STATEFUL_MESSAGE_SELECTOR)
-                            || last.querySelector(PHONE_STATEFUL_MESSAGE_SELECTOR)
-                            || last.querySelector('img, video, audio, canvas, svg, .st-phone-payment-receipt')
-                            || String(last.textContent || '').trim()) {
-                            break;
-                        }
-                        last.remove();
-                    }
-                    return true;
-                }
+        // 浏览器可能把 </ 短信> 解析成注释。只删除配对范围，孤立边界不能决定正文终点。
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
+        const ranges = [];
+        let opener = null;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.parentElement?.closest?.(PHONE_PROTOCOL_TEXT_SKIP_SELECTOR)) {
+                opener = null;
+                continue;
             }
-            textNode = walker.nextNode();
+            const value = String(node.nodeValue || '');
+            if (node.nodeType === 8) {
+                if (opener && value.trim() === opener.tag && /^(短信|任务进度|线上支付)$/.test(opener.tag)) {
+                    const range = document.createRange();
+                    range.setStart(opener.node, opener.index);
+                    range.setEndAfter(node);
+                    ranges.push(range);
+                    opener = null;
+                }
+                continue;
+            }
+            for (const match of value.matchAll(PHONE_PROTOCOL_SUFFIX_TEXT_REGEX)) {
+                const tag = match[2]?.toLowerCase();
+                if (tag && !match[1]) {
+                    opener = { tag, node, index: match.index };
+                    continue;
+                }
+                if (tag && opener?.tag !== tag) continue;
+                if (!tag && opener) continue;
+                const range = document.createRange();
+                range.setStart(opener?.node ?? node, opener?.index ?? match.index);
+                range.setEnd(node, match.index + match[0].length);
+                ranges.push(range);
+                opener = null;
+            }
         }
-        return false;
+        for (const range of ranges.reverse()) range.deleteContents();
+        return ranges.length > 0;
     }
 
     const PHONE_PAYMENT_TEXT_BOUNDARY_REGEX = /(?:<|＜)\s*(\/?)\s*线上支付\s*(?:>|＞)/gi;
@@ -9588,7 +9596,7 @@ if (window.GGP_Loaded) {
 
             // 酒馆前端通常依赖 iframe、脚本或已绑定事件的表单控件。重写整个 .mes_text.innerHTML
             // 会销毁这些运行时对象，表现为“编辑后恢复，下一条消息渲染时再次失效”。
-            // 这类楼层只裁掉末尾协议文本，保留已有 DOM 实例；普通消息仍走完整兼容清理。
+            // 这类楼层只清理配对协议和独立标记，保留已有 DOM 实例；普通消息仍走完整兼容清理。
             if (preserveMessageDom) {
                 removePhoneProtocolSuffixPreservingDom(root);
                 root.querySelectorAll('.st-phone-payment-receipt').forEach(bindPaymentReceiptNotches);
@@ -9602,7 +9610,14 @@ if (window.GGP_Loaded) {
                 changed = true;
             }
 
-            const tags = ['music', 'weibo', '短信', '任务进度'];
+            // 短信结束标签也可能已被浏览器序列化为注释，不能跨过下一条短信。
+            const smsReplaced = html.replace(/(?:<|&lt;)\s*短信\s*(?:>|&gt;)(?:(?!(?:<|&lt;)\s*短信\s*(?:>|&gt;))[\s\S])*?(?:(?:<|&lt;)\s*\/\s*短信\s*(?:>|&gt;)|<!--\s*短信\s*-->)/gi, '');
+            if (smsReplaced !== html) {
+                html = smsReplaced;
+                changed = true;
+            }
+
+            const tags = ['music', 'weibo', '任务进度'];
             tags.forEach(tag => {
                 const rx = new RegExp(`(?:<p>|<br>\\s*)*(?:<pre><code[^>]*>)?(?:<|&lt;)\\s*${tag}\\s*(?:>|&gt;)[\\s\\S]*?(?:<|&lt;)\\s*\\/\\s*${tag}\\s*(?:>|&gt;)(?:<\\/code><\\/pre>)?(?:<\\/p>)?`, 'gi');
                 const replaced = html.replace(rx, '');

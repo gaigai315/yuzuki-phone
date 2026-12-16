@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildInlineReplyWechatList } from '../apps/wechat/inline-reply-order.js';
+import { buildInlineReplyWechatList, sortChatsLikeWechat } from '../apps/wechat/inline-reply-order.js';
+
+test('story date and time outrank wall-clock timestamps below pinned chats', () => {
+    const chats = [
+        { name: '任务', date: '118年01月02日', time: '09:07', timestamp: Date.now() },
+        { name: '午间', date: '118-01-03', time: '12:48', timestamp: -100 },
+        { name: '最新', date: '118-01-03', time: '17:39', timestamp: -200 },
+        { name: '置顶', pinnedAt: 1 }
+    ];
+    assert.deepEqual(sortChatsLikeWechat(chats).map(c => c.name), ['置顶', '最新', '午间', '任务']);
+});
 
 test('inline reply follows chat order before appending remaining contacts', () => {
     const contacts = [

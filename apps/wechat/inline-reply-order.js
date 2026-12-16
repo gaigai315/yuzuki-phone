@@ -1,12 +1,17 @@
+import { getWechatChatMinute } from './chat-list-time.js';
+
 export function sortChatsLikeWechat(chats = []) {
-    return [...(Array.isArray(chats) ? chats : [])].sort((a, b) => {
+    const list = Array.isArray(chats) ? [...chats] : [];
+    const minutes = new Map(list.map(chat => [chat, getWechatChatMinute(chat)]));
+    return list.sort((a, b) => {
         const pinA = Math.max(0, Number(a?.pinnedAt || 0) || 0);
         const pinB = Math.max(0, Number(b?.pinnedAt || 0) || 0);
         if (pinA > 0 || pinB > 0) {
             if (pinA > 0 && pinB > 0) return pinA - pinB;
             return pinA > 0 ? -1 : 1;
         }
-        return (Number(b?.timestamp || 0) || 0) - (Number(a?.timestamp || 0) || 0);
+        return minutes.get(b) - minutes.get(a)
+            || (Number(b?.timestamp || 0) || 0) - (Number(a?.timestamp || 0) || 0);
     });
 }
 
