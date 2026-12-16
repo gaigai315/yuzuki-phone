@@ -54,7 +54,7 @@ export function buildInlineReplyWechatList(contacts = [], chats = [], resolveAva
             includedGroups.add(groupKey);
             result.push({
                 name,
-                avatar: resolveAvatar(chat?.id, chat?.avatar),
+                avatar: resolveAvatar(chat?.id, chat?.avatar, 'group'),
                 fallbackIcon: '👥',
                 chatType: 'group'
             });

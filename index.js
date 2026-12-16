@@ -1727,6 +1727,7 @@ if (window.GGP_Loaded) {
     }
 
     const _DEFAULT_WECHAT_FRIEND_AVATAR = new URL('apps/wechat/backgrounds/wxcstx.jpg', ST_PHONE_BASE_URL).href;
+    const _DEFAULT_WECHAT_GROUP_AVATAR = new URL('apps/wechat/backgrounds/wxqtx.jpg', ST_PHONE_BASE_URL).href;
 
     function _resolveWechatNotificationAvatar(wechatData, chat, existingContact, data = {}) {
         const isGroup = (chat?.type === 'group') || String(data?.chatType || '').toLowerCase() === 'group';
@@ -1742,7 +1743,8 @@ if (window.GGP_Loaded) {
             if (normalized) return normalized;
         }
 
-        if (!wechatData) return isGroup ? '' : _DEFAULT_WECHAT_FRIEND_AVATAR;
+        if (isGroup) return _DEFAULT_WECHAT_GROUP_AVATAR;
+        if (!wechatData) return _DEFAULT_WECHAT_FRIEND_AVATAR;
 
         // 2) 自动头像映射（按 contactId/name 多键尝试）
         const keySet = new Set([
@@ -1769,7 +1771,7 @@ if (window.GGP_Loaded) {
             }
         }
 
-        return isGroup ? '' : _DEFAULT_WECHAT_FRIEND_AVATAR;
+        return _DEFAULT_WECHAT_FRIEND_AVATAR;
     }
 
     function _buildFallbackAvatarElement(meta = {}, icon = '📱') {
@@ -4957,7 +4959,8 @@ if (window.GGP_Loaded) {
                     }
 
                     // 🔥 辅助函数：智能解析真实头像（优先找自定义，其次找系统分配池）
-                    const resolveAvatar = (id, customAvatar) => {
+                    const resolveAvatar = (id, customAvatar, chatType) => {
+                        if (chatType === 'group') return _normalizeWechatAvatarPath(customAvatar) || _DEFAULT_WECHAT_GROUP_AVATAR;
                         // 1. 如果有用户自定义上传的图片，优先使用
                         if (customAvatar && (customAvatar.startsWith('data:image') || customAvatar.startsWith('http') || customAvatar.startsWith('/'))) {
                             return customAvatar;

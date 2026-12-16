@@ -264,14 +264,18 @@ test('avatar pools never fall back across genders', () => {
     assert.deepEqual(app._getAvatarPoolByGender('male'), ['male-elder-1']);
 });
 
-test('friends without a pool use the initial avatar while group and self keep their initials', () => {
+test('friends and groups have distinct default images while self keeps initials', () => {
     const app = Object.create(WechatApp.prototype);
     app._ensureWechatAvatarPoolLoaded = () => {};
     app._shouldApplyContactPoolAvatar = () => false;
     const friend = app.renderAvatar('', '👤', '小明');
     assert.match(friend, /backgrounds\/wxcstx\.jpg/);
     assert.doesNotMatch(friend, />小</);
-    assert.match(app.renderAvatar('', '👥', '群聊'), />群</);
+    const group = app.renderAvatar('👥', '👥', '群聊');
+    assert.match(group, /backgrounds\/wxqtx\.jpg/);
+    assert.doesNotMatch(group, /wxcstx|>群</);
+    app._missingAvatarPaths = new Set();
+    assert.match(app.renderAvatar('/backgrounds/custom.jpg', '👥', '群聊'), /src="\/backgrounds\/custom.jpg"/);
     assert.match(app.renderAvatar('', '😊', '本人'), />本</);
 });
 

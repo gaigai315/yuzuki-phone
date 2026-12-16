@@ -7445,8 +7445,9 @@ export class WechatApp {
             return `<span style="display:block;position:relative;width:100%;height:100%;">${initialHtml}<img src="${escapeAttr(userAvatar)}" data-avatar-src="${escapeAttr(userAvatar)}" style="${imageStyle};position:absolute;inset:0;" onerror="${errorHandler}"></span>`;
         }
 
-        const fallbackHtml = defaultEmoji === '👤'
-            ? `<div style="width:100%;height:100%;border-radius:inherit;background:center/cover no-repeat url(&quot;${escapeAttr(this._getWechatAssetUrl('backgrounds/wxcstx.jpg'))}&quot;);"></div>`
+        const fallbackFile = defaultEmoji === '👥' ? 'wxqtx.jpg' : defaultEmoji === '👤' ? 'wxcstx.jpg' : '';
+        const fallbackHtml = fallbackFile
+            ? `<div style="width:100%;height:100%;border-radius:inherit;background:center/cover no-repeat url(&quot;${escapeAttr(this._getWechatAssetUrl('backgrounds/' + fallbackFile))}&quot;);"></div>`
             : initialHtml;
 
         let autoAvatar = '';
