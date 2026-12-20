@@ -12728,7 +12728,7 @@ renderChatRoom(chat) {
     _getCurrentChatAvatarSources(chat, context = null, lookupTargets = []) {
         const data = this.app.wechatData;
         const user = data.getUserInfo?.() || {};
-        const sources = [{ label: `用户 ${user.name || '用户'} 的当前微信头像`, image: user.avatar }];
+        const sources = [{ label: `用户 ${user.name || '用户'} 的当前微信头像`, promptLabel: '用户头像：', image: user.avatar }];
         if (chat.type !== 'group') {
             const contact = data.getContact?.(chat.contactId) || data.getContactByName?.(chat.name);
             sources.push({ label: `好友 ${chat.name} 的当前微信头像`, image: this._getCurrentFriendAvatarForAi(chat, contact) });
@@ -12791,7 +12791,7 @@ renderChatRoom(chat) {
             ...(options.includeAvatarLibraryImages ? candidates.map(item => ({ label: `头像分组：名字=${item.name}；ID=${item.id}`, image: item.image })) : []),
             ...(!latestPhotos.length ? images.map(item => ({ label: `用户发送的图片；图片消息ID=${item.id}`, image: item.image })) : [])
         ];
-        const rows = ['【微信头像资料】'];
+        const rows = [];
         if (chat.type === 'group') {
             if (options.avatarLookupContinuation && options.avatarLookupTargets?.length && sources.length === 1) {
                 rows.push('所请求的群友头像未找到：目标不在当前群成员中或名字无法匹配，请确认完整微信名，不得编造头像内容。');
@@ -12806,7 +12806,12 @@ renderChatRoom(chat) {
             if (offset > 0) rows.push('本次此前已提供的候选（仅ID与名称，原图未重发）：', ...options.avatarRequest.candidates.filter(item => !candidates.some(current => current.id === item.id)).map(item => `名字=${item.name}；ID=${item.id}`));
             if (options.avatarLookupNotes?.length) rows.push('此前批次你留下的挑选记录（文字印象，不等同于重新看到原图）：', ...options.avatarLookupNotes);
         }
-        if (images.length) rows.push(`本次请求可采用的用户图片消息ID：${images.map(item => item.id).join('、')}`);
+        // 最新图片和历史补图都自带 ID。头像库续查时，保留已被新消息挤出的原始换头像目标。
+        if (latestPhotos.length) {
+            const latestIds = new Set(latestPhotos.map(item => String(item.id)));
+            const missingIds = images.filter(item => !latestIds.has(item.id)).map(item => item.id);
+            if (missingIds.length) rows.push(`可换头像的图片消息ID：${missingIds.join('、')}`);
+        }
         for (const source of sources) {
             const path = String(source.image || '').trim();
             if (!path || !/^(?:\/(?!\/)|https?:\/\/)/i.test(path)) {
@@ -12820,7 +12825,7 @@ renderChatRoom(chat) {
                 const phone = window.VirtualPhone;
                 if (!phone._pendingImages) phone._pendingImages = {};
                 phone._pendingImages[token] = { url: image, label: source.label };
-                rows.push(`${source.label} ${token}`);
+                rows.push(`${source.promptLabel || source.label} ${token}`);
             } catch {
                 rows.push(`${source.label}：图片读取失败，无法判断画面内容`);
             }

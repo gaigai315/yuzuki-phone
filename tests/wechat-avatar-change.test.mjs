@@ -83,7 +83,9 @@ test('current avatars are sent every turn and gallery pictures are loaded only o
         const options = {};
         const context = await view._buildAvatarImageContext(view.app.currentChat, [], options);
         assert.deepEqual(reads, ['/backgrounds/user.png', '/backgrounds/old.png']);
-        assert.match(context, /用户 用户 的当前微信头像/);
+        assert.match(context, /用户头像： __ST_PHONE_IMAGE_/);
+        assert.doesNotMatch(context, /微信头像资料|用户 用户 的当前微信头像/);
+        assert.ok(Object.values(window.VirtualPhone._pendingImages).some(item => item.label === '用户 用户 的当前微信头像'));
         assert.match(context, /好友 周倩 的当前微信头像/);
         assert.doesNotMatch(context, /头像分组|可用头像|小猫|cat/);
         assert.equal(galleryReads, 0, 'normal chat must not query the gallery');
@@ -279,11 +281,14 @@ test('a later upload during gallery lookup cannot replace the original agreement
     const firstPhoto = { id: 'first', from: 'me', type: 'image', content: '/backgrounds/first.png' };
     data.data.messages.chat = [firstPhoto];
     const options = {};
-    await view._buildAvatarImageContext(view.app.currentChat, [firstPhoto], options);
+    const initial = await view._buildAvatarImageContext(view.app.currentChat, [firstPhoto], options);
+    assert.doesNotMatch(initial, /图片消息ID/);
     const laterPhoto = { id: 'later', from: 'me', type: 'image', content: '/backgrounds/later.png' };
     data.data.messages.chat.push(laterPhoto);
     options.includeAvatarLibraryImages = true;
-    await view._buildAvatarImageContext(view.app.currentChat, [laterPhoto], options);
+    const continuation = await view._buildAvatarImageContext(view.app.currentChat, [laterPhoto], options);
+    assert.match(continuation, /可换头像的图片消息ID：first/);
+    assert.doesNotMatch(continuation, /later/);
     assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:first]'), options.avatarRequest).id, 'first');
     assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:later]'), options.avatarRequest), null);
 });
@@ -369,6 +374,7 @@ test('a prior user photo and each gallery image are paired with their own real I
         assert.equal(pending.find(item => item.label === '头像分组：名字=小猫；ID=cat').url, 'data:image/png;base64,/backgrounds/cat.png');
         assert.equal(pending.find(item => item.label === '头像分组：名字=小猫；ID=another-cat').url, 'data:image/png;base64,/backgrounds/another-cat.png');
         assert.match(text, /图片消息ID=photo-123/);
+        assert.equal(text.match(/photo-123/g).length, 1);
         assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:photo-123]'), options.avatarRequest).image, '/backgrounds/photo.png');
         assert.equal(resolveAvatarSource(parseAvatarCommand('[更换头像:another-cat]'), options.avatarRequest).image, '/backgrounds/another-cat.png');
         assert.equal(resolveAvatarSource(parseAvatarCommand('[更换头像:photo-123]'), options.avatarRequest), null);
