@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../config/api-manager.js', import.meta.url), 'utf8')
+    .replace("import('../../../../openai.js')", 'Promise.resolve(globalThis.mockTavernOpenAI)')
     .replace("import { getMemoryTagFilterInfo } from './tag-filter.js';",
         'const getMemoryTagFilterInfo = () => ({ hasYuzukiMemory: false, hasGaigai: false });');
 const { ApiManager } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
@@ -184,6 +185,63 @@ test('Vertex SSE joins text parts and excludes thoughts without requiring DONE',
     assert.equal(result.finishReason, 'STOP');
     assert.equal(result.streamEndReason, '收到结束事件 (STOP)');
     assert.equal(requests[0].payload.stream, true);
+});
+
+test('Google AI Studio uses the Tavern stream reader and keeps thoughts out of the reply', async t => {
+    const seen = [];
+    globalThis.mockTavernOpenAI = {
+        getStreamingReply(data, state, options) {
+            seen.push(options);
+            if (data.thinking) state.reasoning += data.thinking;
+            return data.answer || '';
+        }
+    };
+    t.after(() => delete globalThis.mockTavernOpenAI);
+    const { manager, requests } = createHarness({
+        settings: { chat_completion_source: 'makersuite', google_model: 'gemini-4-neon', show_thoughts: false },
+        stream: true,
+        respond: () => new Response('data: {"thinking":"private"}\n\ndata: {"answer":"hello"}\n\ndata: [DONE]\n\n')
+    });
+    const result = await manager.callAI(messages());
+    assert.equal(result.summary, 'hello');
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].chatCompletionSource, 'makersuite');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].payload.model, 'gemini-4-neon');
+    assert.equal(requests[0].payload.include_reasoning, false);
+    assert.equal(requests[0].payload.proxy_password, undefined);
+});
+
+test('independent stream falls back on the same chunk without losing isolation or retrying', async t => {
+    let calls = 0;
+    globalThis.mockTavernOpenAI = {
+        getStreamingReply(data, state, options) {
+            calls++;
+            if (calls === 1) return options.chatCompletionSource;
+            throw new Error('unsupported chunk');
+        }
+    };
+    t.after(() => delete globalThis.mockTavernOpenAI);
+    const { manager, requests } = createHarness({ respond: () => new Response(
+        'data: {"choices":[{"delta":{"content":"first"}}]}\n\n' +
+        'data: {"choices":[{"delta":{"content":" second"}}]}\n\ndata: [DONE]\n\n'
+    ) });
+    const signal = { appName: 'wechat', allowSummary: false, allowTable: false, allowVector: false };
+    const prompt = messages();
+    Object.assign(prompt.at(-1), { gaigaiPhoneSignal: signal, isVirtualPhoneApiCall: true });
+    const result = await manager._callIndependentAPI(prompt, {}, {
+        provider: 'proxy_only', apiUrl: 'https://example.test/v1', model: 'gemini-4-neon',
+        apiKey: 'test-key', useStream: true, maxTokens: 2048
+    }, signal);
+    assert.equal(result.summary, 'custom second');
+    assert.equal(calls, 2);
+    assert.equal(requests.length, 1);
+    const { payload } = requests[0];
+    assert.equal(payload.proxy_password, 'test-key');
+    assert.equal(payload.custom_url, 'https://example.test/v1');
+    assert.deepEqual(payload.gaigaiPhoneSignal, signal);
+    assert.equal(payload.isVirtualPhoneApiCall, true);
+    assert.deepEqual(payload.messages.at(-1).gaigaiPhoneSignal, signal);
 });
 
 test('missing service account is reported as an API failure without another generation', async () => {

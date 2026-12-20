@@ -847,8 +847,10 @@ export class ApiManager {
                 model = oai.claude_model || document.getElementById('model_claude')?.value;
                 reverseProxy = oai.claude_reverse_proxy || document.getElementById('claude_reverse_proxy')?.value;
                 apiKey = oai.claude_key;
-            } else if (chatSource === 'vertexai') {
-                model = readSetting('vertexai_model', 'model_vertexai_select');
+            } else if (chatSource === 'vertexai' || chatSource === 'makersuite') {
+                model = chatSource === 'makersuite'
+                    ? readSetting('google_model', 'model_google_select')
+                    : readSetting('vertexai_model', 'model_vertexai_select');
                 reverseProxy = readSetting('reverse_proxy', 'openai_reverse_proxy');
                 // 服务账号/API Key 由酒馆后端读取；反代只接收专用代理密码。
                 apiKey = reverseProxy ? readSetting('proxy_password', 'openai_proxy_access_key') : '';
@@ -895,6 +897,10 @@ export class ApiManager {
             if (presence_penalty !== undefined) payload.presence_penalty = presence_penalty;
             if (top_p !== undefined) payload.top_p = top_p;
 
+            if (chatSource === 'makersuite' || chatSource === 'vertexai') {
+                payload.include_reasoning = Boolean(readCheckbox('show_thoughts', 'openai_show_thoughts'));
+                payload.reasoning_effort = readSetting('reasoning_effort', 'openai_reasoning_effort', 'auto');
+            }
             if (chatSource === 'vertexai') {
                 // 缺少 auth_mode 时酒馆默认 express，会把 Service Account 误判为缺少 API Key。
                 payload.vertexai_auth_mode = readSetting('vertexai_auth_mode', 'vertexai_auth_mode', 'express');
@@ -902,8 +908,6 @@ export class ApiManager {
                 payload.vertexai_express_project_id = readSetting('vertexai_express_project_id');
                 payload.use_sysprompt = Boolean(readCheckbox('use_sysprompt'));
                 payload.custom_prompt_post_processing = readSetting('custom_prompt_post_processing');
-                payload.reasoning_effort = readSetting('reasoning_effort', 'openai_reasoning_effort', 'auto');
-                payload.include_reasoning = Boolean(readCheckbox('show_thoughts', 'openai_show_thoughts'));
                 const topK = Number.parseFloat(readSetting('top_k_openai'));
                 if (Number.isFinite(topK)) payload.top_k = topK;
                 const seed = Number.parseInt(readSetting('seed', 'seed_openai'), 10);
@@ -950,7 +954,7 @@ export class ApiManager {
                     response = await sendGenerateRequest(true);
                     if (response.ok) {
                         if (enableStream && response.body) {
-                            return await this._readUniversalStream(response.body, '[酒馆原生流式]', options.onResponseChunk, options.onStreamEnd);
+                            return await this._readUniversalStream(response.body, '[酒馆原生流式]', options.onResponseChunk, options.onStreamEnd, chatSource);
                         }
                         const text = await response.text();
                         options.onResponseChunk?.(text);
@@ -975,7 +979,7 @@ export class ApiManager {
             }
 
             if (enableStream && response.body) {
-                return await this._readUniversalStream(response.body, '[酒馆原生流式]', options.onResponseChunk, options.onStreamEnd);
+                return await this._readUniversalStream(response.body, '[酒馆原生流式]', options.onResponseChunk, options.onStreamEnd, chatSource);
             }
 
             const responseText = await response.text();
@@ -1130,7 +1134,7 @@ export class ApiManager {
             authHeader = undefined;
         }
 
-        const parseProxyResponse = async (response, requestStream, label) => {
+        const parseProxyResponse = async (response, requestStream, label, source) => {
             if (!response.ok) {
                 const errText = await response.text();
                 options.onResponseChunk?.(errText);
@@ -1152,7 +1156,7 @@ export class ApiManager {
             // 按流读取，否则 response.text() 会一直等待上游物理断开连接。
             try {
                 if (requestStream && response.body) {
-                    return await this._readUniversalStream(response.body, `[${label}]`, options.onResponseChunk, options.onStreamEnd);
+                    return await this._readUniversalStream(response.body, `[${label}]`, options.onResponseChunk, options.onStreamEnd, source);
                 }
                 const text = await response.text();
                 options.onResponseChunk?.(text);
@@ -1275,7 +1279,7 @@ export class ApiManager {
 
                 console.log(`🌐 [ApiManager][后端代理] 目标: ${apiUrl} | 模式: ${targetSource} | 模型: ${model || '未指定'} | 流式: ${enableStream ? '开' : '关'}`);
                 const proxyResponse = await fetchProxyWithAuthRetry(proxyPayload, '后端代理');
-                const proxyResult = await parseProxyResponse(proxyResponse, proxyPayload.stream && enableStream, '后端代理');
+                const proxyResult = await parseProxyResponse(proxyResponse, proxyPayload.stream && enableStream, '后端代理', proxyPayload.chat_completion_source);
                 if (provider === 'proxy_only' || provider === 'compatible') {
                     this._setProxyRouteHint(provider, apiUrl, targetSource);
                 }
@@ -1324,7 +1328,7 @@ export class ApiManager {
 
                         console.log(`🌐 [ApiManager][后端代理-降级Custom] 目标: ${apiUrl} | 模型: ${model || '未指定'} | 流式: ${enableStream ? '开' : '关'}`);
                         const customResponse = await fetchProxyWithAuthRetry(customPayload, '后端代理-降级Custom');
-                        const customResult = await parseProxyResponse(customResponse, customPayload.stream && enableStream, '后端代理-降级Custom');
+                        const customResult = await parseProxyResponse(customResponse, customPayload.stream && enableStream, '后端代理-降级Custom', customPayload.chat_completion_source);
                         this._setProxyRouteHint(provider, apiUrl, 'custom');
                         return customResult;
                     } catch (customErr) {
@@ -1356,7 +1360,7 @@ export class ApiManager {
 
                     console.log(`🌐 [ApiManager][后端代理-降级OpenAI] 目标: ${v1Url} | 模型: ${model || '未指定'} | 流式: ${enableStream ? '开' : '关'}`);
                     const retryResponse = await fetchProxyWithAuthRetry(retryPayload, '后端代理-降级OpenAI');
-                    const retryResult = await parseProxyResponse(retryResponse, retryPayload.stream && enableStream, '后端代理-降级OpenAI');
+                    const retryResult = await parseProxyResponse(retryResponse, retryPayload.stream && enableStream, '后端代理-降级OpenAI', retryPayload.chat_completion_source);
                     this._setProxyRouteHint(provider, apiUrl, 'openai');
                     return retryResult;
                 } catch (retryErr) {
@@ -1525,7 +1529,7 @@ export class ApiManager {
         return '';
     }
 
-    _extractStreamContent(chunk) {
+    _extractStreamContent(chunk, readTavernChunk = null) {
         if (!chunk || typeof chunk !== 'object') {
             return {
                 content: '',
@@ -1580,6 +1584,9 @@ export class ApiManager {
         }
 
         const candidateParts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+        // 酒馆的 Gemini 解析器只取第一个正文 part，多段正文交给原解析器完整拼接。
+        const native = candidateParts.filter(part => !part?.thought && part?.text).length > 1
+            ? null : readTavernChunk?.(payload);
         const contentCandidates = [
             { value: choice?.delta?.content, mode: 'delta' },
             { value: choice?.delta?.text, mode: 'delta' },
@@ -1603,8 +1610,12 @@ export class ApiManager {
             { value: candidateParts.filter(part => part?.thought), mode: 'delta' },
             { value: payload.delta?.thinking, mode: 'delta' }
         ];
-        const contentEntry = contentCandidates.find(entry => this._normalizeStreamTextValue(entry.value));
-        const reasoningEntry = reasoningCandidates.find(entry => this._normalizeStreamTextValue(entry.value));
+        const contentEntry = native?.content
+            ? { value: native.content, mode: choice?.message ? 'snapshot' : 'delta' }
+            : contentCandidates.find(entry => this._normalizeStreamTextValue(entry.value));
+        const reasoningEntry = native?.reasoning
+            ? { value: native.reasoning, mode: 'delta' }
+            : reasoningCandidates.find(entry => this._normalizeStreamTextValue(entry.value));
         const responseType = String(payload.type || chunk.type || '').trim().toLowerCase();
         const terminal = !!finishReason || [
             'message_stop',
@@ -2143,7 +2154,8 @@ export class ApiManager {
         return { content: content || plainText, reasoning };
     }
 
-    _createStreamCollector(logPrefix = '') {
+    _createStreamCollector(logPrefix = '', readTavernChunk = null) {
+        const startedAt = Date.now();
         const state = {
             fullText: '',
             fullReasoning: '',
@@ -2158,7 +2170,7 @@ export class ApiManager {
             parseErrors: []
         };
         const appendChunk = (chunk) => {
-            const extracted = this._extractStreamContent(chunk);
+            const extracted = this._extractStreamContent(chunk, readTavernChunk);
             const {
                 content,
                 contentMode,
@@ -2183,6 +2195,12 @@ export class ApiManager {
             if (finishReason) state.finishReason = String(finishReason);
             if (this._isTokenLimitFinishReason(finishReason)) state.truncated = true;
             if (terminal) state.sawTerminalEvent = true;
+            if (logPrefix && reasoning && !state.fullReasoning) {
+                console.log(`⏱️ [ApiManager]${logPrefix} 首个思考分片（开始读流后）: ${Date.now() - startedAt}ms`);
+            }
+            if (logPrefix && content && !state.fullText) {
+                console.log(`⏱️ [ApiManager]${logPrefix} 首个正文分片（开始读流后）: ${Date.now() - startedAt}ms`);
+            }
             state.fullText = this._mergeStreamText(state.fullText, content, contentMode);
             state.fullReasoning = this._mergeStreamText(state.fullReasoning, reasoning, reasoningMode);
             this._mergeToolCallFragments(state.toolCallState, toolCalls);
@@ -2283,11 +2301,37 @@ export class ApiManager {
         throw new Error('API 返回流式分片但正文为空');
     }
 
-    async _readUniversalStream(body, logPrefix = '', onResponseChunk = null, onStreamEnd = null) {
+    // 与酒馆正文和 ChatCompletionService 共用分片解析，保留本插件的请求、结束标记和路由降级逻辑。
+    async _getTavernStreamReader(source) {
+        if (!source || !globalThis.SillyTavern?.getContext) return null;
+        try {
+            const { getStreamingReply } = await import('../../../../openai.js');
+            if (typeof getStreamingReply !== 'function') return null;
+            const options = { chatCompletionSource: source, overrideShowThoughts: true };
+            return payload => {
+                const state = { reasoning: '', images: [], signature: '', toolSignatures: {} };
+                const content = getStreamingReply(payload, state, options);
+                return { content: typeof content === 'string' ? content : '', reasoning: state.reasoning };
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    async _readUniversalStream(body, logPrefix = '', onResponseChunk = null, onStreamEnd = null, source = '') {
+        let readChunk = await this._getTavernStreamReader(source);
         const reader = body.getReader();
         const decoder = new TextDecoder('utf-8');
         const streamReadStartedAt = Date.now();
-        const collector = this._createStreamCollector(logPrefix);
+        const collector = this._createStreamCollector(logPrefix, payload => {
+            try {
+                return readChunk?.(payload);
+            } catch {
+                // 当前流不兼容时就地回退，不能重新发起生成。
+                readChunk = null;
+                return null;
+            }
+        });
         const parser = this._createSseEventParser(collector.accept);
         let rawResponse = '';
         let sawFirstChunk = false;
