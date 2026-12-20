@@ -96,6 +96,7 @@ export class WechatApp {
             #phone-panel-content .wechat-app.wechat-app:not(.wechat-wallet-ledger-page):not(.wechat-wallet-transfer-page):not(.wechat-payment-fixed-page):not(.wechat-payment-compose-page) :not(
                 .yzp-frame-color-picker-overlay,
                 .yzp-frame-color-picker-overlay *,
+                .wechat-group-contact-checkbox,
                 .wechat-file-card,
                 .wechat-file-card *,
                 .message-redpacket,

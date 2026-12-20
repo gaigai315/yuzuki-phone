@@ -1774,24 +1774,7 @@ export class ContactsView {
                                 cursor: pointer;
                                 transition: background 0.2s;
                             ">
-                                <input type="checkbox" class="contact-checkbox wechat-force-checkbox" data-contact-name="${this._getContactDisplayName(contact)}" data-contact-avatar="${this.escapeAttr(contact.avatar)}" style="
-                                    -webkit-appearance: checkbox !important;
-                                    appearance: auto !important;
-                                    opacity: 1 !important;
-                                    visibility: visible !important;
-                                    display: inline-block !important;
-                                    position: relative !important;
-                                    pointer-events: auto !important;
-                                    accent-color: #30c46b !important;
-                                    width: 20px !important;
-                                    height: 20px !important;
-                                    min-width: 20px !important;
-                                    min-height: 20px !important;
-                                    margin-right: 12px !important;
-                                    cursor: pointer !important;
-                                    box-sizing: border-box !important;
-                                    filter: none !important;
-                                ">
+                                <input type="checkbox" class="contact-checkbox wechat-group-contact-checkbox" data-contact-name="${this._getContactDisplayName(contact)}" data-contact-avatar="${this.escapeAttr(contact.avatar)}" style="margin-right: 12px;">
                                 <div style="
                                     width: 44px;
                                     height: 44px;
@@ -1829,18 +1812,6 @@ export class ContactsView {
         };
 
         currentView.querySelectorAll('.contact-checkbox').forEach(checkbox => {
-            checkbox.style.setProperty('-webkit-appearance', 'checkbox', 'important');
-            checkbox.style.setProperty('appearance', 'auto', 'important');
-            checkbox.style.setProperty('opacity', '1', 'important');
-            checkbox.style.setProperty('visibility', 'visible', 'important');
-            checkbox.style.setProperty('display', 'inline-block', 'important');
-            checkbox.style.setProperty('position', 'relative', 'important');
-            checkbox.style.setProperty('pointer-events', 'auto', 'important');
-            checkbox.style.setProperty('accent-color', '#30c46b', 'important');
-            checkbox.style.setProperty('width', '20px', 'important');
-            checkbox.style.setProperty('height', '20px', 'important');
-            checkbox.style.setProperty('min-width', '20px', 'important');
-            checkbox.style.setProperty('min-height', '20px', 'important');
             checkbox.onchange = (e) => {
                 const name = e.target.dataset.contactName;
                 const avatarEncoded = e.target.dataset.contactAvatar;
@@ -1887,7 +1858,7 @@ export class ContactsView {
                             margin-bottom: 4px;
                             overflow: hidden;
                         ">${self.app.renderAvatar(avatar, '👤', name)}</div>
-                        <div style="font-size: 11px; color: #666; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60px;">
+                        <div style="font-size: 11px; color: #000 !important; -webkit-text-fill-color: #000 !important; text-shadow: none !important; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60px;">
                             ${name}
                         </div>
                     </div>

@@ -15658,7 +15658,9 @@ renderChatRoom(chat) {
                 <button class="inline-edit-cancel" style="
                     padding: 4px 10px;
                     background: #f0f0f0;
-                    color: #666;
+                    color: #000 !important;
+                    -webkit-text-fill-color: #000 !important;
+                    text-shadow: none !important;
                     border: none;
                     border-radius: 4px;
                     font-size: 12px;
@@ -15667,7 +15669,9 @@ renderChatRoom(chat) {
                 <button class="inline-edit-save" style="
                     padding: 4px 10px;
                     background: #07c160;
-                    color: #fff;
+                    color: #000 !important;
+                    -webkit-text-fill-color: #000 !important;
+                    text-shadow: none !important;
                     border: none;
                     border-radius: 4px;
                     font-size: 12px;

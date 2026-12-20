@@ -3627,7 +3627,7 @@ input:checked + .toggle-slider:before {
    防止酒馆主题/其他插件覆盖 checkbox 与 switch 外观
    ======================================== */
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox) {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):not(:where(.wechat-group-contact-checkbox)) {
     -webkit-appearance: checkbox !important;
     appearance: auto !important;
     position: relative !important;
@@ -3655,17 +3655,17 @@ input:checked + .toggle-slider:before {
     vertical-align: middle !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):checked {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):not(:where(.wechat-group-contact-checkbox)):checked {
     -webkit-appearance: checkbox !important;
     appearance: auto !important;
     accent-color: #30c46b !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox)::after {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):not(:where(.wechat-group-contact-checkbox))::after {
     content: none !important;
 }
 
-.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):checked::after {
+.phone-screen input[type="checkbox"]:not(.st-phone-toggle-input):not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-lobby-group-check):not(.phone-lobby-character-check):not(.phone-worldbook-source-toggle):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(.phone-api-stream-checkbox):not(:where(.wechat-group-contact-checkbox)):checked::after {
     content: none !important;
 }
 
@@ -7577,6 +7577,23 @@ input:checked + .toggle-slider:before {
 
 #phone-panel-content .phone-screen button.wechat-image-prompt-editor-button.is-primary {
     background: #07c160 !important;
+    color: #fff !important;
+}
+
+#phone-panel-content .phone-screen #wechat-image-prompt-editor-modal .wechat-image-prompt-editor-dialog * {
+    color: #1f1f1f !important;
+    -webkit-text-fill-color: currentColor !important;
+    text-shadow: none !important;
+}
+
+#phone-panel-content .phone-screen #wechat-image-prompt-editor-modal textarea.wechat-image-prompt-editor-textarea,
+#phone-panel-content .phone-screen #wechat-image-prompt-editor-modal button.wechat-image-prompt-editor-button.is-secondary {
+    background: #fff !important;
+    caret-color: #1f1f1f !important;
+}
+
+#phone-panel-content .phone-screen #wechat-image-prompt-editor-modal button.wechat-image-prompt-editor-button.is-primary {
+    background: #087e42 !important;
     color: #fff !important;
 }
 
