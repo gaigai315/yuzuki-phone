@@ -1496,7 +1496,7 @@ if (window.GGP_Loaded) {
         ] = await Promise.all([
             import('./config/apps.js'),
             import('./config/storage.js?v=20261006-story-upload-console-cleanup'),
-            import('./config/api-manager.js?v=20261218-tavern-stream'),
+            import('./config/api-manager.js?v=20261218-tavern-request'),
             import('./config/time-manager.js'),    // 👈 取消懒加载
         import('./config/prompt-manager.js?v=20261120-call-end-example'),  // 👈 取消懒加载
             import('./config/tts-manager.js?v=20260607-mimo-relay-worker'),

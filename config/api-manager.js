@@ -769,8 +769,65 @@ export class ApiManager {
     }
 
     // ========================================
-    // 🛡️ 通道 A: 酒馆原生 API (终极流式兜底，完美防502/504/400)
+    // 酒馆原生与独立 API 后端代理共用的流式发送入口
     // ========================================
+    // sendRequest 只暴露累计正文，不提供原始分片、结束原因或工具调用。
+    async _tryTavernRequestService(payload, options) {
+        if (!payload.stream || options.onResponseChunk || options.onStreamEnd || payload.tools?.length) return null;
+        let service;
+        try {
+            service = globalThis.SillyTavern?.getContext?.()?.ChatCompletionService;
+        } catch {
+            return null;
+        }
+        if (typeof service?.sendRequest !== 'function') return null;
+        const route = JSON.stringify([payload.chat_completion_source, payload.custom_url, payload.reverse_proxy, payload.model]);
+        if (this._legacyStreamRoutes?.has(route)) return null;
+        const started = Date.now();
+        const signal = options.signal;
+        let accepted = false;
+        let count = 0;
+        let text = '';
+        let sawThought = false;
+        try {
+            signal?.throwIfAborted?.();
+            console.log('[ApiManager] 使用酒馆 ChatCompletionService.sendRequest', payload.chat_completion_source);
+            // 传入已经附加手机隔离标记、预填内容和独立线路参数的最终请求，不套用酒馆预设。
+            const stream = await service.sendRequest(payload, false, signal);
+            accepted = true;
+            console.log('[ApiManager] 酒馆请求服务返回流，等待毫秒数', Date.now() - started);
+            const events = typeof stream === 'function' ? stream() : stream;
+            if (!events?.[Symbol.asyncIterator]) throw new TypeError('酒馆未返回可迭代的流');
+            for await (const event of events) {
+                signal?.throwIfAborted?.();
+                if (typeof event?.text !== 'string') throw new TypeError('酒馆流分片格式不兼容');
+                count++;
+                if (!sawThought && event.state?.reasoning) {
+                    sawThought = true;
+                    console.log('[ApiManager] 首个思考分片，等待毫秒数', Date.now() - started);
+                }
+                if (!text && event.text) console.log('[ApiManager] 首个正文分片，等待毫秒数', Date.now() - started);
+                text = event.text;
+            }
+            signal?.throwIfAborted?.();
+            const summary = text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
+            if (!summary) throw new Error(sawThought ? '酒馆流只返回了思考内容' : '酒馆流未返回正文');
+            return { success: true, summary, parsedChunkCount: count, streamCompletedAt: Date.now(), streamEndReason: '酒馆请求服务结束' };
+        } catch (error) {
+            if (signal?.aborted) return { success: false, aborted: true, error: '已中断发送' };
+            // 仅在明确拒绝请求时交回旧路径。502、网络中断或已接收的生成都不能重发。
+            const status = Number(/^Got response status (\d{3})$/.exec(error?.message)?.[1]);
+            if (!accepted && (status === 401 || status === 403 || this._isRouteFallbackFailure(status))) return null;
+            if (accepted && (error instanceof SyntaxError || error instanceof TypeError || (!text && !sawThought))) {
+                this._legacyStreamRoutes ??= new Set();
+                this._legacyStreamRoutes.add(route);
+                console.warn('[ApiManager] 酒馆流格式不兼容，本会话该线路后续请求使用手机解析器');
+            }
+            console.warn('[ApiManager] 酒馆流式请求失败', { status: status || undefined, accepted, count, elapsedMs: Date.now() - started });
+            return { success: false, error: '酒馆流式请求失败: ' + this._formatError(error, '未知错误') };
+        }
+    }
+
     async _callTavernAPI(messages, options = {}, phoneSignal = null, apiConfig = null) {
         const enableStream = options.stream !== false && apiConfig?.useStream !== false;
         const isAbortLike = (err = null) => {
@@ -933,6 +990,9 @@ export class ApiManager {
             payload.messages = requestMessages;
 
             console.log(`🚀 [ApiManager] 触发原生 API (模式: ${chatSource}, 模型: ${model || '未指定'}, 代理: ${reverseProxy || '默认'}, 流式: ${enableStream ? '开' : '关'})`);
+
+            const serviceResult = await this._tryTavernRequestService(payload, options);
+            if (serviceResult) return serviceResult;
 
             // 🌟 4. 发送到正确的官方路由
             const endpoint = '/api/backends/chat-completions/generate';
@@ -1278,9 +1338,12 @@ export class ApiManager {
                 }
 
                 console.log(`🌐 [ApiManager][后端代理] 目标: ${apiUrl} | 模式: ${targetSource} | 模型: ${model || '未指定'} | 流式: ${enableStream ? '开' : '关'}`);
-                const proxyResponse = await fetchProxyWithAuthRetry(proxyPayload, '后端代理');
-                const proxyResult = await parseProxyResponse(proxyResponse, proxyPayload.stream && enableStream, '后端代理', proxyPayload.chat_completion_source);
-                if (provider === 'proxy_only' || provider === 'compatible') {
+                let proxyResult = await this._tryTavernRequestService(proxyPayload, options);
+                if (!proxyResult) {
+                    const proxyResponse = await fetchProxyWithAuthRetry(proxyPayload, '后端代理');
+                    proxyResult = await parseProxyResponse(proxyResponse, proxyPayload.stream && enableStream, '后端代理', proxyPayload.chat_completion_source);
+                }
+                if (proxyResult.success && (provider === 'proxy_only' || provider === 'compatible')) {
                     this._setProxyRouteHint(provider, apiUrl, targetSource);
                 }
                 return proxyResult;

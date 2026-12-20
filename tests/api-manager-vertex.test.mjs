@@ -9,11 +9,11 @@ const source = fs.readFileSync(new URL('../config/api-manager.js', import.meta.u
 const { ApiManager } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const reply = '<Twitter>正文：测试</Twitter>';
 
-function createHarness({ settings = {}, liveSettings, dom = {}, stream = false, respond } = {}) {
+function createHarness({ settings = {}, liveSettings, dom = {}, stream = false, respond, service } = {}) {
     const requests = [];
     globalThis.localStorage = { getItem: () => null };
     globalThis.document = { getElementById: id => dom[id] ?? null };
-    globalThis.SillyTavern = { getContext: () => ({ chatCompletionSettings: liveSettings }) };
+    globalThis.SillyTavern = { getContext: () => ({ chatCompletionSettings: liveSettings, ChatCompletionService: service }) };
     globalThis.window = {
         VirtualPhone: {},
         getRequestHeaders: () => ({ 'X-CSRF-Token': 'test-csrf' })
@@ -242,6 +242,109 @@ test('independent stream falls back on the same chunk without losing isolation o
     assert.deepEqual(payload.gaigaiPhoneSignal, signal);
     assert.equal(payload.isVirtualPhoneApiCall, true);
     assert.deepEqual(payload.messages.at(-1).gaigaiPhoneSignal, signal);
+});
+
+const independent = {
+    provider: 'proxy_only', apiUrl: 'https://example.test/v1', apiKey: 'independent-key',
+    model: 'gemini-4-neon', useStream: true, maxTokens: 2048
+};
+
+test('Tavern service receives the final independent payload, isolation flags and abort signal', async () => {
+    const controller = new AbortController();
+    const isolation = { appName: 'wechat', allowSummary: false, allowTable: false, allowVector: false };
+    const prompt = messages();
+    Object.assign(prompt.at(-1), { gaigaiPhoneSignal: isolation, isVirtualPhoneApiCall: true });
+    let sent;
+    const { manager, requests } = createHarness({ service: {
+        async sendRequest(payload, extract, signal) {
+            sent = { payload, signal };
+            return async function* () {
+                yield { text: '', state: { reasoning: 'private' } };
+                yield { text: 'hello' };
+                yield { text: 'hello world' };
+            };
+        }
+    } });
+    const result = await manager._callIndependentAPI(prompt, { signal: controller.signal }, independent, isolation);
+    assert.equal(result.summary, 'hello world');
+    assert.equal(result.parsedChunkCount, 3);
+    assert.equal(requests.length, 0);
+    assert.equal(sent.signal, controller.signal);
+    assert.equal(sent.payload.proxy_password, independent.apiKey);
+    assert.equal(sent.payload.custom_url, independent.apiUrl);
+    assert.equal(sent.payload.model, independent.model);
+    assert.equal(sent.payload.isVirtualPhoneApiCall, true);
+    assert.deepEqual(sent.payload.gaigaiPhoneSignal, isolation);
+    assert.equal(sent.payload.messages.at(-1).isVirtualPhoneApiCall, true);
+    assert.deepEqual(sent.payload.messages.at(-1).gaigaiPhoneSignal, isolation);
+});
+
+test('native Vertex sends through the Tavern service with the selected model', async () => {
+    let sent;
+    const { manager, requests } = createHarness({ stream: true, service: {
+        async sendRequest(payload) {
+            sent = payload;
+            return async function* () { yield { text: reply }; };
+        }
+    } });
+    assert.equal((await manager.callAI(messages())).summary, reply);
+    assert.equal(sent.model, 'gemini-3.8-flash');
+    assert.equal(sent.vertexai_auth_mode, 'full');
+    assert.equal(requests.length, 0);
+});
+
+test('502, network failure and interrupted streams never replay a generation', async () => {
+    for (const failure of ['Got response status 502', 'Failed to fetch', 'interrupted']) {
+        let calls = 0;
+        const { manager, requests } = createHarness({ service: {
+            async sendRequest() {
+                calls++;
+                if (failure !== 'interrupted') throw new Error(failure);
+                return async function* () { yield { text: 'partial' }; throw new Error(failure); };
+            }
+        } });
+        const result = await manager._callIndependentAPI(messages(), {}, independent);
+        assert.equal(result.success, false);
+        assert.ok(result.error.includes(failure));
+        assert.equal(calls, 1);
+        assert.equal(requests.length, 0);
+    }
+});
+
+test('raw chunk consumers and non-stream requests retain the original transport', async () => {
+    let calls = 0;
+    const { manager, requests } = createHarness({ service: { sendRequest() { calls++; } } });
+    let raw = '';
+    await manager._callIndependentAPI(messages(), { onResponseChunk: part => { raw += part; } }, independent);
+    await manager._callIndependentAPI(messages(), { stream: false }, independent);
+    assert.equal(calls, 0);
+    assert.ok(raw.includes('choices'));
+    assert.deepEqual(requests.map(r => r.payload.stream), [true, false]);
+});
+
+test('abort during a service stream discards partial text without replay', async () => {
+    const controller = new AbortController();
+    const { manager, requests } = createHarness({ service: {
+        async sendRequest() {
+            return async function* () { yield { text: 'partial' }; controller.abort(); };
+        }
+    } });
+    const result = await manager._callIndependentAPI(messages(), { signal: controller.signal }, independent);
+    assert.equal(result.aborted, true);
+    assert.equal(result.summary, undefined);
+    assert.equal(requests.length, 0);
+});
+
+test('incompatible stream uses legacy reader on next request only', async () => {
+    let calls = 0;
+    const { manager, requests } = createHarness({ service: {
+        async sendRequest() { calls++; return async function* () { yield { unknown: true }; }; }
+    }, respond: () => new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n') });
+    assert.equal((await manager._callIndependentAPI(messages(), {}, independent)).success, false);
+    assert.equal(requests.length, 0);
+    assert.equal((await manager._callIndependentAPI(messages(), {}, independent)).summary, 'ok');
+    assert.equal(calls, 1);
+    assert.equal(requests.length, 1);
 });
 
 test('missing service account is reported as an API failure without another generation', async () => {
