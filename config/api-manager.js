@@ -307,9 +307,10 @@ export class ApiManager {
             ...config,
             useIndependentAPI: globalEnabled && profileEnabled,
             provider: activeProfile.provider || config.provider || 'openai',
-            apiUrl: activeProfile.apiUrl || activeProfile.url || config.apiUrl || '',
-            apiKey: activeProfile.apiKey || activeProfile.key || config.apiKey || '',
-            model: activeProfile.model || config.model || '',
+            // 预设显式留空时，不能借用其他预设的地址、密钥或模型。
+            apiUrl: activeProfile.apiUrl ?? activeProfile.url ?? config.apiUrl ?? '',
+            apiKey: activeProfile.apiKey ?? activeProfile.key ?? config.apiKey ?? '',
+            model: activeProfile.model ?? config.model ?? '',
             maxTokens: parseInt(activeProfile.maxTokens, 10) || parseInt(config.maxTokens, 10) || 8192,
             temperature: Number.isFinite(Number.parseFloat(activeProfile.temperature))
                 ? Number.parseFloat(activeProfile.temperature)
@@ -323,8 +324,8 @@ export class ApiManager {
         return {
             ...config,
             provider: config.provider || 'openai',
-            apiUrl: String(config.apiUrl || config.url || '').trim(),
-            apiKey: String(config.apiKey || config.key || '').trim(),
+            apiUrl: String(config.apiUrl ?? config.url ?? '').trim(),
+            apiKey: String(config.apiKey ?? config.key ?? '').trim(),
             model: String(config.model || ''),
             maxTokens: parseInt(config.maxTokens, 10) || 8192,
             temperature: Number.isFinite(Number.parseFloat(config.temperature)) ? Number.parseFloat(config.temperature) : undefined,

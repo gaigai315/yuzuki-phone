@@ -11471,14 +11471,18 @@ export class SettingsApp {
     // ==========================================
     bindApiConfigEvents() {
         const document = this._createSettingsScopedDocument();
-        const defaultApiConfig = () => ({
+        const defaultApiProfile = () => ({
             useIndependentAPI: false,
             provider: 'openai',
             apiUrl: '',
             apiKey: '',
             model: '',
             maxTokens: 8192,
-            useStream: true,
+            useStream: true
+        });
+
+        const defaultApiConfig = () => ({
+            ...defaultApiProfile(),
             profiles: [],
             activeProfileName: '',
             appProfileRoutes: {}
@@ -11807,11 +11811,17 @@ export class SettingsApp {
                     return;
                 }
 
-                const profile = { name, ...collectConfigFromForm() };
+                const profile = {
+                    ...defaultApiProfile(),
+                    name,
+                    useIndependentAPI: document.getElementById('phone-api-enabled')?.checked ?? config.useIndependentAPI
+                };
                 config.profiles.push(profile);
                 Object.assign(config, profile);
                 config.activeProfileName = name;
                 const saved = await saveApiConfig(config);
+                applyConfigToForm(saved);
+                updateProviderPlaceholders(saved.provider);
                 renderProfileSelect(saved);
                 renderAppRouteSelects(saved);
                 const select = document.getElementById('phone-api-profile-select');
@@ -11949,6 +11959,14 @@ export class SettingsApp {
         }
 
         // 5. 🔄 拉取模型列表
+        // 方舟 Agent Plan 套餐概览中的文本模型，实际权限以用户套餐为准。
+        // https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview
+        const arkPlanModels = [
+            'ark-code-latest', 'doubao-seed-2.1-lite', 'doubao-seed-2.1-pro', 'doubao-seed-2.0-mini',
+            'deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
+            'deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash-economy',
+            'glm-5.3-flash', 'glm-5.3', 'glm-5.4', 'kimi-k3.1-pro', 'kimi-k2.8-preview', 'minimax-m4'
+        ];
         let isFetching = false; // 防连击锁
         const apiFetchBtn = document.getElementById('phone-api-fetch-models');
         if (apiFetchBtn) {
@@ -11965,9 +11983,11 @@ export class SettingsApp {
                 const provider = document.getElementById('phone-api-provider')?.value || 'openai';
                 const authHeader = apiKey ? (apiKey.startsWith('Bearer ') ? apiKey : ('Bearer ' + apiKey)) : undefined;
 
+                const isArkPlan = /^https:\/\/ark\.cn-beijing\.volces\.com\/api\/plan\/v3$/i.test(apiUrl);
+                const initialUrl = apiUrl;
                 if (apiManager && typeof apiManager._processApiUrl === 'function') {
                     apiUrl = apiManager._processApiUrl(apiUrl, provider, true);
-                } else if (provider !== 'gemini' && !apiUrl.includes('/v1') && !apiUrl.includes('/chat')) {
+                } else if (!isArkPlan && provider !== 'gemini' && !apiUrl.includes('/v1') && !apiUrl.includes('/chat')) {
                     apiUrl += '/v1';
                 }
 
@@ -12006,7 +12026,7 @@ export class SettingsApp {
                         };
                     };
 
-                    const normalizeModels = (list) => (list || [])
+                    const normalizeModels = (list) => (Array.isArray(list) ? list : [])
                         .map((m) => {
                             if (typeof m === 'string') return { id: m, name: m };
                             const id = m?.id || m?.model || m?.name;
@@ -12073,7 +12093,7 @@ export class SettingsApp {
                         } catch (firstError) {
                             if ((provider === 'proxy_only' || provider === 'compatible') && targetSource === 'custom') {
                                 let v1Url = apiUrl;
-                                if (!v1Url.includes('/v1') && !v1Url.includes('/models')) {
+                                if (!isArkPlan && !v1Url.includes('/v1') && !v1Url.includes('/models')) {
                                     v1Url = v1Url.replace(/\/+$/, '') + '/v1';
                                 }
                                 const retryPayload = {
@@ -12167,13 +12187,23 @@ export class SettingsApp {
                                 }
                             }
                         } catch (directErr) {
-                            if (proxyErrorMsg) {
+                            if (isArkPlan) {
+                                models = [];
+                            } else if (proxyErrorMsg) {
                                 throw new Error(`后端代理失败: ${proxyErrorMsg}\n直连失败: ${directErr.message}`);
+                            } else {
+                                throw directErr;
                             }
-                            throw directErr;
                         }
                     }
 
+                    if (document.getElementById('phone-api-fetch-models') !== apiFetchBtn ||
+                        document.getElementById('phone-api-url')?.value.trim().replace(/\/+$/, '') !== initialUrl) return;
+                    if (!models.length && isArkPlan) {
+                        displayModelSelect(normalizeModels(arkPlanModels));
+                        alert('未获取到在线列表，已显示火山方舟 Agent Plan 内置模型。可用范围取决于套餐，请选好模型后点击「测试连接」验证密钥和权限。');
+                        return;
+                    }
                     if (!models.length) {
                         throw new Error('未找到模型列表');
                     }
