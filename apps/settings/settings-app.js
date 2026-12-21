@@ -11967,27 +11967,63 @@ export class SettingsApp {
             'deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash-economy',
             'glm-5.3-flash', 'glm-5.3', 'glm-5.4', 'kimi-k3.1-pro', 'kimi-k2.8-preview', 'minimax-m4'
         ];
+        const displayModelSelect = (models) => {
+            const select = document.getElementById('phone-api-model-select');
+            const input = document.getElementById('phone-api-model');
+            if (!select || !input) return;
+
+            select.replaceChildren(
+                new Option('-- 手动输入 --', '__manual__'),
+                ...models.map(m => new Option(m.name || m.id, m.id))
+            );
+            const currentVal = input.value.trim();
+            const modelIds = models.map((m) => m.id);
+            select.value = modelIds.includes(currentVal) ? currentVal : '__manual__';
+            setModelControlMode(true);
+            select.onchange = (e) => {
+                if (e.target.value === '__manual__') {
+                    setModelControlMode(false);
+                    input.focus();
+                } else {
+                    input.value = e.target.value;
+                }
+            };
+            return select;
+        };
+
         let isFetching = false; // 防连击锁
         const apiFetchBtn = document.getElementById('phone-api-fetch-models');
         if (apiFetchBtn) {
             apiFetchBtn.onclick = async () => {
                 if (isFetching) return;
+                let apiUrl = (document.getElementById('phone-api-url')?.value.trim() || '').replace(/\/+$/, '');
+                const isArkPlan = /^https:\/\/ark\.cn-beijing\.volces\.com\/api\/plan\/v3$/i.test(apiUrl);
+                if (isArkPlan) {
+                    const select = displayModelSelect(arkPlanModels.map(id => ({ id, name: id })));
+                    if (!select) return;
+                    select.focus();
+                    try {
+                        select.showPicker?.();
+                    } catch {
+                        // 浏览器限制自动展开时，仍可点选已显示的下拉框。
+                    }
+                    return;
+                }
+
                 isFetching = true;
 
                 const originalContent = apiFetchBtn.innerHTML;
                 apiFetchBtn.innerText = '拉取中...';
 
                 const apiManager = window.VirtualPhone?.apiManager;
-                let apiUrl = (document.getElementById('phone-api-url')?.value.trim() || '').replace(/\/+$/, '');
                 const apiKey = document.getElementById('phone-api-key')?.value.trim() || '';
                 const provider = document.getElementById('phone-api-provider')?.value || 'openai';
                 const authHeader = apiKey ? (apiKey.startsWith('Bearer ') ? apiKey : ('Bearer ' + apiKey)) : undefined;
 
-                const isArkPlan = /^https:\/\/ark\.cn-beijing\.volces\.com\/api\/plan\/v3$/i.test(apiUrl);
                 const initialUrl = apiUrl;
                 if (apiManager && typeof apiManager._processApiUrl === 'function') {
                     apiUrl = apiManager._processApiUrl(apiUrl, provider, true);
-                } else if (!isArkPlan && provider !== 'gemini' && !apiUrl.includes('/v1') && !apiUrl.includes('/chat')) {
+                } else if (provider !== 'gemini' && !apiUrl.includes('/v1') && !apiUrl.includes('/chat')) {
                     apiUrl += '/v1';
                 }
 
@@ -12004,27 +12040,6 @@ export class SettingsApp {
                         }
                         apiUrl = apiManager._stripChatCompletionsPath(apiUrl);
                     }
-
-                    const displayModelSelect = (models) => {
-                        const select = document.getElementById('phone-api-model-select');
-                        const input = document.getElementById('phone-api-model');
-                        if (!select || !input) return;
-
-                        select.innerHTML = '<option value="__manual__">-- 手动输入 --</option>' +
-                            models.map((m) => `<option value="${m.id}">${m.name || m.id}</option>`).join('');
-                        const currentVal = input.value.trim();
-                        const modelIds = models.map((m) => m.id);
-                        select.value = modelIds.includes(currentVal) ? currentVal : '__manual__';
-                        setModelControlMode(true);
-                        select.onchange = (e) => {
-                            if (e.target.value === '__manual__') {
-                                setModelControlMode(false);
-                                input.focus();
-                            } else {
-                                input.value = e.target.value;
-                            }
-                        };
-                    };
 
                     const normalizeModels = (list) => (Array.isArray(list) ? list : [])
                         .map((m) => {
@@ -12093,7 +12108,7 @@ export class SettingsApp {
                         } catch (firstError) {
                             if ((provider === 'proxy_only' || provider === 'compatible') && targetSource === 'custom') {
                                 let v1Url = apiUrl;
-                                if (!isArkPlan && !v1Url.includes('/v1') && !v1Url.includes('/models')) {
+                                if (!v1Url.includes('/v1') && !v1Url.includes('/models')) {
                                     v1Url = v1Url.replace(/\/+$/, '') + '/v1';
                                 }
                                 const retryPayload = {
@@ -12187,9 +12202,7 @@ export class SettingsApp {
                                 }
                             }
                         } catch (directErr) {
-                            if (isArkPlan) {
-                                models = [];
-                            } else if (proxyErrorMsg) {
+                            if (proxyErrorMsg) {
                                 throw new Error(`后端代理失败: ${proxyErrorMsg}\n直连失败: ${directErr.message}`);
                             } else {
                                 throw directErr;
@@ -12199,11 +12212,6 @@ export class SettingsApp {
 
                     if (document.getElementById('phone-api-fetch-models') !== apiFetchBtn ||
                         document.getElementById('phone-api-url')?.value.trim().replace(/\/+$/, '') !== initialUrl) return;
-                    if (!models.length && isArkPlan) {
-                        displayModelSelect(normalizeModels(arkPlanModels));
-                        alert('未获取到在线列表，已显示火山方舟 Agent Plan 内置模型。可用范围取决于套餐，请选好模型后点击「测试连接」验证密钥和权限。');
-                        return;
-                    }
                     if (!models.length) {
                         throw new Error('未找到模型列表');
                     }
