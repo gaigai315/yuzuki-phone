@@ -13687,7 +13687,8 @@ if (window.GGP_Loaded) {
 
                                             if (chatMessages && chatMessages.length > 0) {
                                                 const limit = isGroup ? groupLimit : singleLimit;
-                                                const recentMessages = [...chatMessages]
+                                                const recentMessages = chatMessages
+                                                    .filter(msg => msg && msg.hiddenFromPrompt !== true && msg.isTimeMarker !== true && msg.type !== 'time_marker')
                                                     .map((msg, index) => ({
                                                         msg,
                                                         index,
@@ -13731,7 +13732,8 @@ if (window.GGP_Loaded) {
 
                                                     if (msg.from === 'system' || msg.type === 'system') {
                                                         speaker = '系统';
-                                                        content = String(msg.content || '撤回了一条消息').trim();
+                                                        content = String(msg.content || '').trim();
+                                                        if (!content) return;
                                                     } else if (msg.type === 'image') {
                                                         // 线下主聊天注入走 system 文本，Markdown 图片常被当普通文本忽略
                                                         // 这里改为显式文本标记，确保“发过图”信息稳定进入上下文
