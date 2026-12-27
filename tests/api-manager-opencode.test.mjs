@@ -137,3 +137,24 @@ test('settings expose OpenCode Go without a manual custom-header field', () => {
     assert.doesNotMatch(settingsSource, /phone-api-custom-headers/);
     assert.doesNotMatch(settingsSource, /自定义请求头（JSON）/);
 });
+
+test('Command Code scopes automatic session headers to official chat requests', async () => {
+    const { manager, requests, setChatId } = createHarness();
+    const send = apiUrl => manager._callIndependentAPI([{ role: 'user', content: 'hi' }], {}, {
+        ...openCodeConfig, provider: 'compatible', apiUrl
+    });
+    const base = 'https://api.commandcode.ai/provider/v1';
+    await send(base);
+    await send(base + '/chat/completions');
+    setChatId('chat-b');
+    await send(base);
+    await send('https://api.commandcode.ai.example.org/provider/v1');
+    const payloads = requests.map(request => JSON.parse(request.init.body));
+    const ids = payloads.map(payload => JSON.parse(payload.custom_include_headers || '{}')['CommandCode-Session-Id']);
+    assert.equal(payloads[1].custom_url, base);
+    assert.match(ids[0], /^[a-f0-9-]{36}$/);
+    assert.equal(ids[0], ids[1]);
+    assert.ok(ids[2]);
+    assert.notEqual(ids[0], ids[2]);
+    assert.equal(ids[3], undefined);
+});

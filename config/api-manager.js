@@ -193,11 +193,27 @@ export class ApiManager {
         return this._hashOpaqueSession(`${this._getOpenCodeSessionSalt()}\u0000${this._getOpenCodeSessionIdentity()}`);
     }
 
-    _buildIndependentUpstreamHeaders(provider, authHeader = '') {
+    _isCommandCodeUrl(apiUrl) {
+        try {
+            const url = new URL(apiUrl);
+            return url.origin === 'https://api.commandcode.ai'
+                && ['/provider/v1', '/provider/v1/chat/completions'].includes(url.pathname.replace(/\/+$/, ''));
+        } catch {
+            return false;
+        }
+    }
+
+    _getCommandCodeSessionId() {
+        return this._hashOpaqueSession('commandcode:' + this._getOpenCodeSessionId());
+    }
+
+    _buildIndependentUpstreamHeaders(provider, authHeader = '', apiUrl = '') {
         const headers = { 'Content-Type': 'application/json' };
         if (authHeader) headers.Authorization = authHeader;
         if (provider === OPENCODE_GO_PROVIDER) {
             headers['x-opencode-session'] = this._getOpenCodeSessionId();
+        } else if (this._isCommandCodeUrl(apiUrl)) {
+            headers['CommandCode-Session-Id'] = this._getCommandCodeSessionId();
         }
         return headers;
     }
@@ -976,6 +992,9 @@ export class ApiManager {
             
             if (reverseProxy) {
                 payload.reverse_proxy = reverseProxy;
+                if (chatSource === 'custom' && this._isCommandCodeUrl(reverseProxy)) {
+                    payload.custom_include_headers = JSON.stringify({ 'CommandCode-Session-Id': this._getCommandCodeSessionId() });
+                }
                 payload.custom_url = reverseProxy; // 兼容旧版字段
             }
             
@@ -1134,6 +1153,8 @@ export class ApiManager {
         const provider = apiConfig.provider || 'openai';
         const modelLower = String(model || '').toLowerCase();
         let apiUrl = this._processApiUrl(apiConfig.apiUrl || '', provider);
+        const isCommandCode = this._isCommandCodeUrl(apiUrl);
+        if (isCommandCode) apiUrl = this._stripChatCompletionsPath(apiUrl);
         const apiKey = String(apiConfig.apiKey || '').trim();
         const configMaxTokens = Number.parseInt(apiConfig?.maxTokens, 10);
         // 独立 API 只使用小手机独立预设中的长度，不接受业务调用覆盖。
@@ -1292,6 +1313,7 @@ export class ApiManager {
                     }
                 }
 
+                if (isCommandCode) targetSource = 'custom';
                 let cleanBaseUrl = apiUrl;
                 if (provider === OPENCODE_GO_PROVIDER) {
                     cleanBaseUrl = this._stripChatCompletionsPath(cleanBaseUrl);
@@ -1328,7 +1350,7 @@ export class ApiManager {
                 // JSON 是合法 YAML；直接传对象会被 yaml.parse 静默忽略，导致 Authorization 丢失。
                 if (targetSource === 'custom') {
                     proxyPayload.custom_include_headers = JSON.stringify(
-                        this._buildIndependentUpstreamHeaders(provider, authHeader)
+                        this._buildIndependentUpstreamHeaders(provider, authHeader, apiUrl)
                     );
                 }
                 if (modelLower.includes('gemini')) {
@@ -1363,7 +1385,7 @@ export class ApiManager {
             }
 
             // 针对 proxy_only/compatible 做 OpenAI 协议降级重试（兼容 OP/Build 端口）
-            if (provider === 'proxy_only' || provider === 'compatible') {
+            if (!isCommandCode && (provider === 'proxy_only' || provider === 'compatible')) {
                 if (provider === 'compatible') {
                     try {
                         const customPayload = {
@@ -1372,7 +1394,7 @@ export class ApiManager {
                             custom_url: apiUrl,
                             proxy_password: apiKey,
                             custom_include_headers: JSON.stringify(
-                                this._buildIndependentUpstreamHeaders(provider, authHeader)
+                                this._buildIndependentUpstreamHeaders(provider, authHeader, apiUrl)
                             ),
                             model,
                             messages: cleanMessages,
@@ -1451,7 +1473,7 @@ export class ApiManager {
                 directUrl += '/chat/completions';
             }
 
-            const headers = this._buildIndependentUpstreamHeaders(provider, authHeader);
+            const headers = this._buildIndependentUpstreamHeaders(provider, authHeader, apiUrl);
             if (isGeminiOfficial && apiKey) headers['x-goog-api-key'] = apiKey;
 
             let requestBody;
