@@ -359,7 +359,25 @@ test('avatar group switches and moves preserve the surrounding chat', () => {
     assert.equal(refreshes, 2);
 });
 
-test('a prior user photo and each gallery image are paired with their own real IDs', async () => {
+test('private and group text turns never reload past photos or stickers for avatars', async () => {
+    const { view, data } = fixture();
+    for (const type of ['private', 'group']) {
+        const chat = { ...view.app.currentChat, type };
+        for (const customEmojiId of [undefined, 'ordinary', 'cat']) {
+            const latest = { id: 'now', from: 'me', type: 'text', content: '你好' };
+            data.data.messages.chat = [{ id: 'past', from: 'me', type: 'image', customEmojiId, content: '/backgrounds/past.png' }, latest];
+            const options = {};
+            const reads = [];
+            view._resolveWechatImageForAi = async path => { reads.push(path); return ''; };
+            const text = await view._buildAvatarImageContext(chat, [latest], options, new Map(), 48000, []);
+            assert.deepEqual(reads, []);
+            assert.deepEqual(options.avatarRequest.images, []);
+            assert.doesNotMatch(text, /past/);
+        }
+    }
+});
+
+test('gallery lookup preserves gallery IDs without attaching a prior user photo', async () => {
     const previousWindow = globalThis.window;
     globalThis.window = { VirtualPhone: {} };
     const { view, data } = fixture();
@@ -370,12 +388,11 @@ test('a prior user photo and each gallery image are paired with their own real I
         const options = { includeAvatarLibraryImages: true };
         const text = await view._buildAvatarImageContext(view.app.currentChat, [], options);
         const pending = Object.values(window.VirtualPhone._pendingImages);
-        assert.equal(pending.find(item => item.label === '用户发送的图片；图片消息ID=photo-123').url, 'data:image/png;base64,/backgrounds/photo.png');
+        assert.ok(!pending.some(item => item.url.endsWith('/backgrounds/photo.png')));
         assert.equal(pending.find(item => item.label === '头像分组：名字=小猫；ID=cat').url, 'data:image/png;base64,/backgrounds/cat.png');
         assert.equal(pending.find(item => item.label === '头像分组：名字=小猫；ID=another-cat').url, 'data:image/png;base64,/backgrounds/another-cat.png');
-        assert.match(text, /图片消息ID=photo-123/);
-        assert.equal(text.match(/photo-123/g).length, 1);
-        assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:photo-123]'), options.avatarRequest).image, '/backgrounds/photo.png');
+        assert.doesNotMatch(text, /photo-123/);
+        assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:photo-123]'), options.avatarRequest), null);
         assert.equal(resolveAvatarSource(parseAvatarCommand('[更换头像:another-cat]'), options.avatarRequest).image, '/backgrounds/another-cat.png');
         assert.equal(resolveAvatarSource(parseAvatarCommand('[更换头像:photo-123]'), options.avatarRequest), null);
         assert.equal(resolveAvatarSource(parseAvatarCommand('[好友同意更换头像:cat]'), options.avatarRequest), null);

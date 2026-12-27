@@ -11,6 +11,7 @@
  * ======================================================== */
 // 微信数据管理
 import { sortChatsLikeWechat } from './inline-reply-order.js';
+import { customEmojiGlobalKey } from './avatar-change.js';
 import { hideElevenLabsTags } from '../../config/elevenlabs-tags.js';
 import { captureWechatPaymentState } from './payment-action.js';
 import { excludeWechatGroupSelfMembers } from './group-invitation.js';
@@ -256,7 +257,7 @@ export class WechatData {
         this.storage = storage;
         this.storageKey = 'wechat_data';
         this.lobbyGlobalStorageKey = 'phone_wechat_data_lobby_global';
-        this.customEmojiGlobalKey = 'phone_custom_emojis_global';
+        this.customEmojiGlobalKey = customEmojiGlobalKey;
         this.messageKeyPrefix = 'wechat_msg';  // 🔥 消息单独存储的键前缀
         this.lobbyGlobalMessageKeyPrefix = 'phone_wechat_msg_lobby'; // 🔥 大厅模式消息全局存储键前缀
         this.walletDefaultKey = '__default__'; // 会话钱包默认键（用于未指定chatId时）
@@ -1530,6 +1531,9 @@ export class WechatData {
     _saveGlobalCustomEmojis(list = []) {
         const normalized = this._normalizeCustomEmojiList(list);
         this.storage.set(this._getCustomEmojiGlobalKey(), JSON.stringify(normalized), false);
+        if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('phone:albumMediaChanged'));
+        }
         return normalized;
     }
 

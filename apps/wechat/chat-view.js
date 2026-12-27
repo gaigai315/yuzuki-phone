@@ -5155,7 +5155,7 @@ renderChatRoom(chat) {
                         <!-- 自定义表情 -->
                         ${customEmojis.length === 0 ? `
                             <div class="wechat-custom-emoji-empty" role="status">
-                                <span>还没有添加表情</span>
+                                <span>还没有添加${this.customEmojiGroup === 'avatar' ? '头像' : '表情'}</span>
                                 <small>点击下方加号添加</small>
                             </div>
                         ` : ''}
@@ -12766,8 +12766,8 @@ renderChatRoom(chat) {
         const isUserPhoto = item => item.from === 'me' && item.type === 'image' && item.hiddenFromPrompt !== true
             && (!item.customEmojiId || getEmojiGroup(data.getCustomEmoji?.(item.customEmojiId)) === 'avatar');
         const latestPhotos = (latestUserMessages || []).filter(isUserPhoto);
-        const photoMessages = latestPhotos.length ? latestPhotos : (data.getMessages(chat.id) || []).filter(isUserPhoto).slice(-1);
-        const images = options.avatarRequest?.images || (options.proactive ? [] : photoMessages)
+        // 聊天原图只由本轮最新输入附带，头像选择不回查历史消息。
+        const images = options.avatarRequest?.images || (options.proactive ? [] : latestPhotos)
             .map(item => ({ id: String(item.id), image: String(item.content || '') }));
         // Preserve the original user photos; load gallery candidates only after an explicit lookup.
         if (!options.avatarRequest) options.avatarRequest = { chatId: chat.id, images, appliedContacts: new Set() };
@@ -12788,8 +12788,7 @@ renderChatRoom(chat) {
         }
         const sources = [
             ...(currentAvatarSources || this._getCurrentChatAvatarSources(chat, null, options.avatarLookupTargets)),
-            ...(options.includeAvatarLibraryImages ? candidates.map(item => ({ label: `头像分组：名字=${item.name}；ID=${item.id}`, image: item.image })) : []),
-            ...(!latestPhotos.length ? images.map(item => ({ label: `用户发送的图片；图片消息ID=${item.id}`, image: item.image })) : [])
+            ...candidates.map(item => ({ label: `头像分组：名字=${item.name}；ID=${item.id}`, image: item.image }))
         ];
         const rows = [];
         if (chat.type === 'group') {
@@ -12806,8 +12805,8 @@ renderChatRoom(chat) {
             if (offset > 0) rows.push('本次此前已提供的候选（仅ID与名称，原图未重发）：', ...options.avatarRequest.candidates.filter(item => !candidates.some(current => current.id === item.id)).map(item => `名字=${item.name}；ID=${item.id}`));
             if (options.avatarLookupNotes?.length) rows.push('此前批次你留下的挑选记录（文字印象，不等同于重新看到原图）：', ...options.avatarLookupNotes);
         }
-        // 最新图片和历史补图都自带 ID。头像库续查时，保留已被新消息挤出的原始换头像目标。
-        if (latestPhotos.length) {
+        // 头像库续查时只补充本轮原始目标的 ID。
+        if (images.length) {
             const latestIds = new Set(latestPhotos.map(item => String(item.id)));
             const missingIds = images.filter(item => !latestIds.has(item.id)).map(item => item.id);
             if (missingIds.length) rows.push(`可换头像的图片消息ID：${missingIds.join('、')}`);
@@ -18522,6 +18521,7 @@ ${callTranscript}`;
     }
     // 🎨 添加自定义表情弹窗
     showAddCustomEmojiDialog() {
+        const mediaLabel = this.customEmojiGroup === 'avatar' ? '头像' : '表情';
         const uploadGroup = this.customEmojiGroup === 'avatar' ? 'avatar' : 'default';
         const html = `
         <div class="wechat-app wechat-readable-settings">
@@ -18531,7 +18531,7 @@ ${callTranscript}`;
                         <i class="fa-solid fa-chevron-left"></i>
                     </button>
                 </div>
-                <div class="wechat-header-title">添加表情</div>
+                <div class="wechat-header-title">添加${mediaLabel}</div>
                 <div class="wechat-header-right"></div>
             </div>
             
@@ -18573,7 +18573,7 @@ ${callTranscript}`;
                 .trim();
             // 默认直接采用文件名（去扩展名），让用户可通过电脑改名后一键上传
             const base = rawBase.slice(0, 20);
-            const defaultBase = base || `表情${fallbackIndex}`;
+            const defaultBase = base || `${mediaLabel}${fallbackIndex}`;
             let candidate = defaultBase;
             let i = 2;
             while (selectedNameSet.has(candidate)) {
@@ -18665,13 +18665,13 @@ ${callTranscript}`;
             for (let i = 0; i < items.length; i += 1) {
                 const item = items[i];
                 const originalFile = item.file;
-                const emojiDescription = sanitizeEmojiName(item.name, `表情${i + 1}`);
+                const emojiDescription = sanitizeEmojiName(item.name, `${mediaLabel}${i + 1}`);
 
                 try {
                     const { file, resized } = await resizeEmojiImageIfNeeded(originalFile);
                     if (resized) resizedCount += 1;
 
-                    const finalUrl = await window.VirtualPhone?.imageManager?.uploadBlob?.(file, 'emoji');
+                    const finalUrl = await window.VirtualPhone?.imageManager?.uploadBlob?.(file, uploadGroup === 'avatar' ? 'wechat_avatar' : 'emoji');
                     if (!finalUrl) throw new Error('图片上传管理器未初始化');
 
                     this.app.wechatData.addCustomEmoji({
@@ -18737,7 +18737,7 @@ ${callTranscript}`;
             isUploading = true;
             const pickBtn = query('#pick-custom-emoji');
             if (pickBtn) pickBtn.disabled = true;
-            this.app.phoneShell.showNotification('处理中', `正在上传 ${selectedItems.length} 张表情...`, '⏳');
+            this.app.phoneShell.showNotification('处理中', `正在上传 ${selectedItems.length} 张${mediaLabel}...`, '⏳');
 
             try {
                 const { successCount, failCount, resizedCount } = await uploadCustomEmojiBatch(selectedItems);
@@ -18745,11 +18745,11 @@ ${callTranscript}`;
                 if (successCount > 0) {
                     const suffix = failCount > 0 ? `，失败 ${failCount} 张` : '';
                     const resizedHint = resizedCount > 0 ? `，已等比缩小 ${resizedCount} 张` : '';
-                    this.app.phoneShell.showNotification('添加成功', `已添加 ${successCount} 张表情${resizedHint}${suffix}`, '✅');
+                    this.app.phoneShell.showNotification('添加成功', `已添加 ${successCount} 张${mediaLabel}${resizedHint}${suffix}`, '✅');
                     this.emojiTab = 'custom';
                     setTimeout(() => this.app.render(), 300);
                 } else {
-                    this.app.phoneShell.showNotification('上传失败', '表情上传失败，请检查酒馆后台', '❌');
+                    this.app.phoneShell.showNotification('上传失败', `${mediaLabel}上传失败，请检查酒馆后台`, '❌');
                 }
             } finally {
                 if (pickBtn) pickBtn.disabled = false;

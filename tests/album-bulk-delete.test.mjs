@@ -4,6 +4,20 @@ import { AlbumData } from '../apps/album/album-data.js';
 import { AlbumView } from '../apps/album/album-view.js';
 import { ImageUploadManager } from '../apps/settings/image-upload.js';
 
+test('album follows WeChat avatar group across legacy uploads, moves and cold starts', t => {
+    const paths = ['/backgrounds/phone_emoji_11.png', '/backgrounds/phone_wechat_avatar_22.png', '/backgrounds/phone_emoji_33.png'];
+    const { data, settings } = fixture(t, paths);
+    const customEmojis = paths.map((image, i) => ({ image, group: i === 2 ? 'default' : 'avatar' }));
+    settings.phone_custom_emojis_global = JSON.stringify(customEmojis);
+    const keys = fast => data.getMedia({ fast, force: true }).map(item => item.sourceKey);
+    assert.deepEqual(keys(true), ['avatar', 'avatar', 'wechat-custom']);
+    assert.deepEqual(keys(false), ['avatar', 'avatar', 'wechat-custom']);
+    window.VirtualPhone.wechatApp = { wechatData: { data: { customEmojis } } };
+    customEmojis[1].group = 'default';
+    customEmojis[2].group = 'avatar';
+    assert.deepEqual(keys(false), ['avatar', 'wechat-custom', 'avatar']);
+});
+
 function fixture(t, paths = []) {
     const previousWindow = globalThis.window;
     const events = [];

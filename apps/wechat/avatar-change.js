@@ -10,6 +10,17 @@ export function parseAvatarCommand(value) {
     return null;
 }
 
+export const customEmojiGlobalKey = 'phone_custom_emojis_global';
+
+export function getWechatGalleryItems(storage, runtimeItems) {
+    if (Array.isArray(runtimeItems)) return runtimeItems;
+    try {
+        const raw = storage?.get?.(customEmojiGlobalKey, '[]');
+        const items = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(items) ? items : [];
+    } catch { return []; }
+}
+
 export function getEmojiGroup(emoji) {
     return emoji?.group === 'avatar' ? 'avatar' : 'default';
 }

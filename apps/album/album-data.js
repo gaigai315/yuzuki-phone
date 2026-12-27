@@ -39,6 +39,8 @@ const ALBUM_SOURCE_CATALOG = Object.freeze([
     { key: 'other', label: '其他媒体', icon: 'fa-images' }
 ]);
 
+import { getWechatGalleryItems, getEmojiGroup } from '../wechat/avatar-change.js';
+
 export class AlbumData {
     constructor(storage) {
         this.storage = storage;
@@ -444,6 +446,17 @@ export class AlbumData {
             this._scanLocalStorage(addImage);
         }
 
+        // 文件名保留上传时的分组，旧图和移动过的图片以微信当前分组为准。
+        const gallery = getWechatGalleryItems(this.storage, window.VirtualPhone?.wechatApp?.wechatData?.data?.customEmojis);
+        for (const entry of gallery) {
+            const image = items.get(this.normalizePath(entry?.image));
+            if (!image) continue;
+            const avatar = getEmojiGroup(entry) === 'avatar';
+            image.sourceKey = avatar ? 'avatar' : 'wechat-custom';
+            image.sources = image.sources.filter(label => label !== (avatar ? '微信自定义表情' : '头像'));
+            const label = avatar ? '头像' : '微信自定义表情';
+            if (!image.sources.includes(label)) image.sources.push(label);
+        }
         const result = Array.from(items.values())
             .sort((a, b) => {
                 const createdDiff = Number(b.createdAt || 0) - Number(a.createdAt || 0);
@@ -451,7 +464,7 @@ export class AlbumData {
             })
             .map(image => ({
                 ...image,
-                sourceKey: this.getImageSourceKey(image)
+                sourceKey: image.sourceKey || this.getImageSourceKey(image)
             }));
         this._mediaCache = result;
         this._mediaCacheIsComplete = !fast;
