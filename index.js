@@ -3279,7 +3279,7 @@ if (window.GGP_Loaded) {
             const ctx = getContext?.();
             const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
             if (chat.length === 0) {
-                mofoData.rebuildSessionStateFromTextBlocks([], { source: 'current_chat_rebuild' });
+                mofoData.rebuildSessionStateFromTextBlocks([], { source: 'current_chat_rebuild', chatLength: 0 });
                 return [];
             }
 
@@ -3301,7 +3301,7 @@ if (window.GGP_Loaded) {
                     messageDateTime: getMofoMessageDateTime(message)
                 });
             });
-            return mofoData.rebuildSessionStateFromTextBlocks(textBlocks, { source: 'current_chat_rebuild' });
+            return mofoData.rebuildSessionStateFromTextBlocks(textBlocks, { source: 'current_chat_rebuild', chatLength: chat.length });
         } catch (e) {
             console.warn('⚠️ [魔坊] 重建当前聊天状态失败:', e);
             return [];
@@ -3635,6 +3635,7 @@ if (window.GGP_Loaded) {
 
     function openMofoPreview(mofoData, previewItem) {
         const mofoId = previewItem.id;
+        const previewChat = getContext()?.chat;
         const hostDoc = (() => {
             let hostWindow = window;
             try {
@@ -3763,6 +3764,40 @@ if (window.GGP_Loaded) {
         const renderActiveHistory = () => {
             const entry = history[activeHistoryIndex] || history[history.length - 1];
             historyContent.innerHTML = renderPreviewState(entry?.state || {});
+            // Older fund templates already have a record count but no action.
+            const funds = previewItem.processorMode === 'funds';
+            const count = historyContent.querySelector('.fund-mofo-record-count');
+            if (funds && count && !historyContent.querySelector('[data-mofo-clear-history]')) {
+                const button = hostDoc.createElement('button');
+                button.type = 'button';
+                button.dataset.mofoClearHistory = '收支记录';
+                button.textContent = '清空流水';
+                count.appendChild(button);
+            }
+            historyContent.querySelectorAll('button[data-mofo-clear-history]').forEach(button => {
+                const field = button.dataset.mofoClearHistory;
+                const rows = entry?.state?.[field];
+                if (funds) button.style.cssText = 'display:block;margin:4px 0 0 auto;padding:6px 9px;border:1px solid #28777b;border-radius:5px;background:#08272b;color:#89eff0;font:600 12px/1.4 sans-serif;cursor:pointer;white-space:nowrap';
+                button.disabled = activeHistoryIndex !== history.length - 1 || !Array.isArray(rows) || !rows.length;
+                if (button.disabled) button.style.opacity = '0.45';
+                button.onclick = event => {
+                    event.preventDefault();
+                    const current = mofoData.getItemById(mofoId);
+                    if (!Array.isArray(previewChat) || getContext()?.chat !== previewChat ||
+                        JSON.stringify(current?.state) !== JSON.stringify(entry.state)) {
+                        hostWin.alert('聊天或数据已变化，请重新打开页面。');
+                        return;
+                    }
+                    const message = funds
+                        ? `清空当前聊天的 ${rows.length} 条流水？累计收支将归零，保留角色档案和余额 ${current.state.当前资金显示} ${current.state.货币名称}，作为新起点。此操作无法撤销。`
+                        : `清空当前聊天「${current.name}」的「${field}」共 ${rows.length} 条记录？其他字段保留。此操作无法撤销。`;
+                    if (!hostWin.confirm(message)) return;
+                    if (!mofoData.clearItemHistory(mofoId, field, previewChat.length - 1)) return;
+                    history.splice(0, history.length, { state: mofoData.getItemById(mofoId).state });
+                    activeHistoryIndex = 0;
+                    renderActiveHistory();
+                };
+            });
             historyContent.scrollTop = 0;
             historyContent.scrollLeft = 0;
             previousButton.disabled = activeHistoryIndex <= 0;

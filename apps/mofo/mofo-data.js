@@ -712,7 +712,8 @@ export class MofoData {
         });
 
         const initialField = this._pickFundField(parsedPatch, ['初始资金', '初始余额', 'openingBalance']);
-        if (initialField.exists) {
+        // Profile updates can repeat the original opening balance after a carry-forward.
+        if (initialField.exists && !meta.carryForward) {
             const initialMinor = this._parseFundMinor(initialField.value);
             if (initialMinor !== null) nextState.初始资金 = this._fundMinorToNumber(initialMinor);
         }
@@ -972,6 +973,7 @@ export class MofoData {
 
         return {
             state,
+            ...(source.checkpoint ? { checkpoint: this._clone(source.checkpoint) } : {}),
             lastPayload: String(source.lastPayload || '').trim(),
             lastUpdatedBy: String(source.lastUpdatedBy || '').trim(),
             lastMessageIndex: Number.isInteger(source.lastMessageIndex) ? source.lastMessageIndex : null,
@@ -1601,6 +1603,25 @@ export class MofoData {
         return true;
     }
 
+    clearItemHistory(id, field, throughIndex) {
+        const item = this.getItemById(id);
+        if (!item || !Number.isInteger(throughIndex) || throughIndex < -1) return false;
+        if (!Array.isArray(item.state[field]) || !item.state[field].length) return false;
+        let state = { ...item.state, [field]: [] };
+        if (item.processorMode === 'funds') {
+            if (field !== '收支记录') return false;
+            const balance = this._rebuildFundState(item.state).当前资金;
+            state = this._rebuildFundState({ ...state, 初始资金: balance, 收支事由: '' });
+        }
+        const checkpoint = { throughIndex, state };
+        this._upsertSessionRuntime(id, this._checkpointRuntime(checkpoint), item.initialState, { replace: true });
+        return true;
+    }
+
+    _checkpointRuntime(checkpoint) {
+        return { checkpoint, state: this._clone(checkpoint.state), lastUpdatedBy: 'clear_history', updatedAt: Date.now() };
+    }
+
     clearItemSessionData(id) {
         const list = this._ensureCache();
         const exists = list.some(item => String(item.id) === String(id));
@@ -1677,7 +1698,8 @@ export class MofoData {
 
         const entries = Array.isArray(textBlocks) ? textBlocks : [];
         const history = [];
-        let nextState = this._clone(item.initialState || {});
+        const checkpoint = this._ensureSessionStateCache()[item.id]?.checkpoint;
+        let nextState = this._clone(checkpoint?.state || item.initialState || {});
 
         entries.forEach((entry, fallbackIndex) => {
             const isObjectEntry = entry && typeof entry === 'object' && !Array.isArray(entry);
@@ -1687,6 +1709,7 @@ export class MofoData {
             const messageIndex = isObjectEntry && Number.isInteger(entry.messageIndex)
                 ? entry.messageIndex
                 : fallbackIndex;
+            if (checkpoint && messageIndex <= checkpoint.throughIndex) return;
             let matched = false;
             let latestPayload = '';
             let transactionIndex = 0;
@@ -1697,6 +1720,7 @@ export class MofoData {
                 nextState = this._applyParsedPatchToState(item, nextState, parsedPatch, {
                     messageIndex,
                     transactionIndex,
+                    carryForward: Boolean(checkpoint),
                     messageDateTime: isObjectEntry
                         ? (entry.messageDateTime ?? entry.dateTime ?? entry.timestamp ?? null)
                         : null,
@@ -1762,6 +1786,8 @@ export class MofoData {
                 item.initialState || {},
                 item.updatedAt || item.createdAt || null
             );
+            const checkpoint = currentRuntime.checkpoint;
+            if (checkpoint && Number.isInteger(meta.messageIndex) && meta.messageIndex <= checkpoint.throughIndex) return;
             let nextState = this._clone(currentRuntime.state || {});
 
             for (const block of findMofoTagBlocks(sourceText, safeTag)) {
@@ -1770,6 +1796,7 @@ export class MofoData {
                 const parsedPatch = this._parsePayloadForItem(item, latestPayload, {});
                 nextState = this._applyParsedPatchToState(item, nextState, parsedPatch, {
                     ...meta,
+                    carryForward: Boolean(checkpoint),
                     transactionIndex
                 });
                 transactionIndex += 1;
@@ -1780,6 +1807,7 @@ export class MofoData {
             const currentStateText = JSON.stringify(currentRuntime.state || {});
             const nextStateText = JSON.stringify(nextState || {});
             const nextRuntime = this._normalizeRuntimeRecord({
+                checkpoint,
                 state: nextState,
                 lastPayload: this._normalizePayloadText(latestPayload),
                 lastUpdatedBy: String(meta.source || 'assistant'),
@@ -1828,7 +1856,14 @@ export class MofoData {
         list.forEach(item => {
             if (!item?.id) return;
             if (Object.prototype.hasOwnProperty.call(sessionMap, item.id)) {
-                delete sessionMap[item.id];
+                const checkpoint = sessionMap[item.id]?.checkpoint;
+                if (checkpoint) {
+                    // Deleted floors can be reused by new messages.
+                    if (Number.isInteger(meta.chatLength)) {
+                        checkpoint.throughIndex = Math.min(checkpoint.throughIndex, meta.chatLength - 1);
+                    }
+                    sessionMap[item.id] = this._checkpointRuntime(checkpoint);
+                } else delete sessionMap[item.id];
                 changed = true;
             }
         });
@@ -1870,22 +1905,26 @@ export class MofoData {
                 item.initialState || {},
                 item.updatedAt || item.createdAt || null
             );
-            const nextState = latest?.state || this._clone(item.initialState || {});
+            const checkpoint = currentRuntime.checkpoint;
+            const nextState = latest?.state || this._clone(checkpoint?.state || item.initialState || {});
             const currentStateText = JSON.stringify(currentRuntime.state || {});
             const nextStateText = JSON.stringify(nextState || {});
             const runtimeChanged = currentStateText !== nextStateText
                 || String(currentRuntime.lastPayload || '') !== String(latest?.payload || '')
                 || currentRuntime.lastMessageIndex !== (Number.isInteger(latest?.messageIndex) ? latest.messageIndex : null)
-                || (!latest && hadRuntime);
+                || (!latest && hadRuntime && !checkpoint);
 
             if (latest) {
                 sessionMap[item.id] = this._normalizeRuntimeRecord({
+                    checkpoint,
                     state: nextState,
                     lastPayload: latest.payload || '',
                     lastUpdatedBy: String(meta.source || 'processor_rebuild'),
                     lastMessageIndex: Number.isInteger(latest.messageIndex) ? latest.messageIndex : null,
                     updatedAt: Date.now()
                 }, item.initialState || {}, Date.now());
+            } else if (checkpoint) {
+                if (runtimeChanged) sessionMap[item.id] = this._checkpointRuntime(checkpoint);
             } else if (Object.prototype.hasOwnProperty.call(sessionMap, item.id)) {
                 delete sessionMap[item.id];
             }
