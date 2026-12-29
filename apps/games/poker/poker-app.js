@@ -163,18 +163,7 @@ export class PokerApp {
     _isWechatOnlineOnlyRealTimeEnabled() {
         try {
             if (!this._isWechatOnlineOnlyModeEnabled()) return false;
-            const context = typeof SillyTavern !== 'undefined' && SillyTavern.getContext
-                ? SillyTavern.getContext()
-                : null;
-            const isLobby = (() => {
-                const charName = String(context?.name2 || '').trim();
-                if (/^SillyTavern System$/i.test(charName)) return true;
-                const chatId = String(context?.chatMetadata?.file_name || context?.chatId || '').trim();
-                if (chatId) return false;
-                if (charName) return false;
-                return true;
-            })();
-            const raw = this.storage?.get?.(isLobby ? 'phone_lobby_wechat_online_only_real_time_enabled' : 'wechat_online_only_real_time_enabled');
+            const raw = this.storage?.get?.('wechat_online_only_real_time_enabled');
             return raw === undefined || raw === null || raw === '' || raw === true || raw === 'true' || raw === 1 || raw === '1';
         } catch (error) {
             return true;

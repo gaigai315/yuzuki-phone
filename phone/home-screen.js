@@ -772,15 +772,6 @@ export class HomeScreen {
         return true;
     }
 
-    _isLobbyMode(context = null) {
-        const ctx = context || window.VirtualPhone?.storage?.getContext?.() || window.SillyTavern?.getContext?.() || {};
-        const charName = String(ctx?.name2 || '').trim();
-        if (/^SillyTavern System$/i.test(charName)) return true;
-        const chatId = String(ctx?.chatMetadata?.file_name || ctx?.chatId || '').trim();
-        if (chatId) return false;
-        return !charName;
-    }
-
     _isStorageTruthy(key) {
         const raw = window.VirtualPhone?.storage?.get?.(key);
         return raw === true || raw === 'true' || raw === 1;
@@ -794,10 +785,9 @@ export class HomeScreen {
 
     _shouldUseRealTimeForPhoneDisplay() {
         const context = window.VirtualPhone?.storage?.getContext?.() || window.SillyTavern?.getContext?.() || {};
-        const isLobby = this._isLobbyMode(context);
-        const onlineOnlyKey = isLobby ? 'phone_lobby_wechat_online_only_mode' : 'wechat_online_only_mode';
-        const interopKey = isLobby ? 'phone_lobby_wechat_online_mode' : 'wechat_online_mode';
-        const realTimeKey = isLobby ? 'phone_lobby_wechat_online_only_real_time_enabled' : 'wechat_online_only_real_time_enabled';
+        const onlineOnlyKey = 'wechat_online_only_mode';
+        const interopKey = 'wechat_online_mode';
+        const realTimeKey = 'wechat_online_only_real_time_enabled';
         return this._isStorageTruthy(onlineOnlyKey)
             && !this._isStorageTruthy(interopKey)
             && this._isStorageEnabledByDefault(realTimeKey);

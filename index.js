@@ -85,10 +85,6 @@ const WECHAT_ONLINE_PROACTIVE_ENABLED_KEY = 'wechat_online_proactive_enabled';
 const WECHAT_ONLINE_PROACTIVE_INTERVAL_KEY = 'wechat_online_proactive_interval_minutes';
 const WECHAT_ONLINE_PROACTIVE_LAST_AT_KEY = 'wechat_online_proactive_last_trigger_at';
 const WECHAT_ONLINE_PROACTIVE_PENDING_KEY = 'wechat_online_proactive_pending_at';
-const LOBBY_WECHAT_ONLINE_PROACTIVE_ENABLED_KEY = 'phone_lobby_wechat_online_proactive_enabled';
-const LOBBY_WECHAT_ONLINE_PROACTIVE_INTERVAL_KEY = 'phone_lobby_wechat_online_proactive_interval_minutes';
-const LOBBY_WECHAT_ONLINE_PROACTIVE_LAST_AT_KEY = 'phone_lobby_wechat_online_proactive_last_trigger_at';
-const LOBBY_WECHAT_ONLINE_PROACTIVE_PENDING_KEY = 'phone_lobby_wechat_online_proactive_pending_at';
 const WECHAT_MESSAGE_SOUND_ENABLED_KEY = 'wechat_message_sound_enabled';
 const PHONE_TRIPLE_TAP_ENABLED_KEY = 'phone-triple-tap-enabled';
 const STORY_IMAGE_AUTO_ENABLED_KEY = 'phone-story-image-auto-enabled';
@@ -3481,6 +3477,42 @@ if (window.GGP_Loaded) {
                 box-sizing: border-box;
                 animation: mofoPopIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
             }
+            #mofo-global-preview-pop .fund-mofo-shell .fund-mofo-record-count {
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                flex-wrap: wrap;
+                gap: 4px 9px;
+                white-space: nowrap;
+            }
+            #mofo-global-preview-pop .fund-mofo-shell .fund-mofo-record-count button[data-mofo-clear-history] {
+                all: unset !important;
+                box-sizing: border-box !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                min-height: 28px !important;
+                padding: 0 8px !important;
+                border: 1px solid var(--fund-line,#117f8b) !important;
+                background: var(--fund-panel-2,#082027) !important;
+                color: var(--fund-cyan,#63f5ff) !important;
+                font: 600 10px/1.3 sans-serif !important;
+                letter-spacing: .06em !important;
+                white-space: nowrap !important;
+                cursor: pointer !important;
+                touch-action: manipulation !important;
+            }
+            #mofo-global-preview-pop .fund-mofo-shell .fund-mofo-record-count button[data-mofo-clear-history]:disabled {
+                display: none !important;
+            }
+            #mofo-global-preview-pop .fund-mofo-shell .fund-mofo-record-count button[data-mofo-clear-history]:focus-visible {
+                outline: 1px solid var(--fund-cyan) !important;
+                outline-offset: 2px !important;
+            }
+            #mofo-global-preview-pop .fund-mofo-shell .fund-mofo-record-count button[data-mofo-clear-history]:active {
+                background: var(--fund-cyan) !important;
+                color: var(--fund-bg) !important;
+            }
             #mofo-global-preview-pop .mofo-history-nav {
                 flex: 0 0 auto;
                 min-height: 44px;
@@ -3777,7 +3809,6 @@ if (window.GGP_Loaded) {
             historyContent.querySelectorAll('button[data-mofo-clear-history]').forEach(button => {
                 const field = button.dataset.mofoClearHistory;
                 const rows = entry?.state?.[field];
-                if (funds) button.style.cssText = 'display:block;margin:4px 0 0 auto;padding:6px 9px;border:1px solid #28777b;border-radius:5px;background:#08272b;color:#89eff0;font:600 12px/1.4 sans-serif;cursor:pointer;white-space:nowrap';
                 button.disabled = activeHistoryIndex !== history.length - 1 || !Array.isArray(rows) || !rows.length;
                 if (button.disabled) button.style.opacity = '0.45';
                 button.onclick = event => {
@@ -6733,10 +6764,8 @@ if (window.GGP_Loaded) {
 
     function isWechatOnlineOnlyModeEnabled() {
         try {
-            const ctx = getContext();
-            const isLobby = isLobbyModeContext(ctx);
-            const interopRaw = storage?.get?.(isLobby ? 'phone_lobby_wechat_online_mode' : 'wechat_online_mode');
-            const raw = storage?.get?.(isLobby ? 'phone_lobby_wechat_online_only_mode' : 'wechat_online_only_mode');
+            const interopRaw = storage?.get?.('wechat_online_mode');
+            const raw = storage?.get?.('wechat_online_only_mode');
             const isOn = (raw) => raw === true || raw === 'true' || raw === 1;
             return isOn(raw) && !isOn(interopRaw);
         } catch (e) {
@@ -6747,9 +6776,7 @@ if (window.GGP_Loaded) {
     function isWechatOnlineOnlyRealTimeEnabled() {
         try {
             if (!isWechatOnlineOnlyModeEnabled()) return false;
-            const ctx = getContext();
-            const isLobby = isLobbyModeContext(ctx);
-            const raw = storage?.get?.(isLobby ? 'phone_lobby_wechat_online_only_real_time_enabled' : 'wechat_online_only_real_time_enabled');
+            const raw = storage?.get?.('wechat_online_only_real_time_enabled');
             return raw === undefined || raw === null || raw === '' || raw === true || raw === 'true' || raw === 1;
         } catch (e) {
             return true;
@@ -6769,29 +6796,14 @@ if (window.GGP_Loaded) {
         };
     }
 
-    function isLobbyModeContext(ctx = null) {
-        try {
-            const context = ctx || getContext();
-            const charName = String(context?.name2 || '').trim();
-            if (/^SillyTavern System$/i.test(charName)) return true;
-            const chatId = String(context?.chatMetadata?.file_name || context?.chatId || '').trim();
-            if (chatId) return false;
-            if (charName) return false;
-            return true;
-        } catch (e) {
-            return false;
-        }
-    }
-
     function ensureWechatInteractionDefaults(ctx = null) {
         try {
             if (!storage) return;
             const context = ctx || getContext();
             if (!context) return;
 
-            const isLobby = isLobbyModeContext(context);
-            const interopKey = isLobby ? 'phone_lobby_wechat_online_mode' : 'wechat_online_mode';
-            const onlineOnlyKey = isLobby ? 'phone_lobby_wechat_online_only_mode' : 'wechat_online_only_mode';
+            const interopKey = 'wechat_online_mode';
+            const onlineOnlyKey = 'wechat_online_only_mode';
             const hasStoredValue = (value) => value !== undefined && value !== null && value !== '';
             const isEnabled = (value) => value === true || value === 'true' || value === 1 || value === '1';
 
@@ -6820,12 +6832,11 @@ if (window.GGP_Loaded) {
     }
 
     function getWechatOnlineProactiveKeys(ctx = null) {
-        const isLobby = isLobbyModeContext(ctx);
         return {
-            enabled: isLobby ? LOBBY_WECHAT_ONLINE_PROACTIVE_ENABLED_KEY : WECHAT_ONLINE_PROACTIVE_ENABLED_KEY,
-            interval: isLobby ? LOBBY_WECHAT_ONLINE_PROACTIVE_INTERVAL_KEY : WECHAT_ONLINE_PROACTIVE_INTERVAL_KEY,
-            lastAt: isLobby ? LOBBY_WECHAT_ONLINE_PROACTIVE_LAST_AT_KEY : WECHAT_ONLINE_PROACTIVE_LAST_AT_KEY,
-            pendingAt: isLobby ? LOBBY_WECHAT_ONLINE_PROACTIVE_PENDING_KEY : WECHAT_ONLINE_PROACTIVE_PENDING_KEY
+            enabled: WECHAT_ONLINE_PROACTIVE_ENABLED_KEY,
+            interval: WECHAT_ONLINE_PROACTIVE_INTERVAL_KEY,
+            lastAt: WECHAT_ONLINE_PROACTIVE_LAST_AT_KEY,
+            pendingAt: WECHAT_ONLINE_PROACTIVE_PENDING_KEY
         };
     }
 
@@ -6959,7 +6970,7 @@ if (window.GGP_Loaded) {
             return false;
         }
         if (!isWechatOnlineOnlyModeEnabled()) {
-            if (force) window.VirtualPhone?.wechatApp?.phoneShell?.showNotification?.('线上主动触发', '请先开启线上模式', '⚠️');
+            if (force) window.VirtualPhone?.wechatApp?.phoneShell?.showNotification?.('主动消息', '请先开启现实模式', '⚠️');
             return false;
         }
         if (!force) {
@@ -6987,7 +6998,7 @@ if (window.GGP_Loaded) {
         const chats = wechatData.getChatList?.() || [];
         const targetChat = chats[0];
         if (!targetChat?.id) {
-            if (force) wechatApp.phoneShell?.showNotification?.('线上主动触发', '暂无微信会话可触发', '⚠️');
+            if (force) wechatApp.phoneShell?.showNotification?.('主动消息', '暂无微信会话可触发', '⚠️');
             return false;
         }
 
@@ -7009,7 +7020,7 @@ if (window.GGP_Loaded) {
             }
         }
         const prompt = [
-            '线上模式定时主动触发。',
+            '现实模式定时主动触发。',
             currentOnlineTimeLine,
             `距离上次主动触发约 ${elapsedMinutes} 分钟。`,
             pendingAt ? `本次曾因 API 忙碌顺延，原到点时间：${new Date(pendingBase).toLocaleString('zh-CN', { hour12: false })}` : '',
@@ -7036,7 +7047,7 @@ if (window.GGP_Loaded) {
         if (ok) {
             storage?.set?.(proactiveKeys.lastAt, now);
             syncWechatHomeBadge();
-            if (force) wechatApp.phoneShell?.showNotification?.('线上主动触发', '已完成一次主动触发', '✅');
+            if (force) wechatApp.phoneShell?.showNotification?.('主动消息', '已完成一次主动触发', '✅');
             return true;
         }
 
@@ -8289,7 +8300,7 @@ if (window.GGP_Loaded) {
                     continue;
                 }
 
-                // 🔥 无时间前缀的纯文本消息（线上模式）
+                // 🔥 无时间前缀的纯文本消息（现实模式）
                 if (currentContact && trimmedLine) {
                     let msgContent = trimmedLine;
                     let quote = null;
@@ -13192,8 +13203,7 @@ if (window.GGP_Loaded) {
                                 const raw = storage.get(key);
                                 return raw === true || raw === 'true' || raw === 1;
                             };
-                            const isWechatInteropEnabled = isStorageToggleOn('phone_lobby_wechat_online_mode')
-                                || isStorageToggleOn('wechat_online_mode');
+                            const isWechatInteropEnabled = isStorageToggleOn('wechat_online_mode');
 
                             // 🔥 手机休眠或功能关闭时：不注入任何手机上下文，但必须强制清洗掉占位符！
                             if (!isPhoneEnabled) {

@@ -15,9 +15,6 @@ function fixture(t, defaultPrompt = '视频默认规则 {{user}} {{char}}') {
             getCustomEmojis: () => [], getMessages: () => []
         }
     };
-    view._buildLobbySelection = () => ({ isLobby: false });
-    view._resolveLobbySelectedUsers = () => [];
-    view._resolveLobbySelectedUserProfiles = async () => [];
     view._getGroupChatParticipants = () => [];
     for (const method of [
         '_buildSingleChatContactProfileHeader', '_buildWechatPersonalImageTagInfo',

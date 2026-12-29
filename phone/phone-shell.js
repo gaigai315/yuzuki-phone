@@ -255,7 +255,6 @@ export class PhoneShell {
                 '.wechat-moment-visibility-list', '.wechat-offline-friends-list',
                 '#tab-memory', '.settings-app #tab-memory',
                 '#tab-worldbook', '.phone-worldbook-settings',
-                '#tab-lobby', '.settings-app #tab-lobby', '.phone-lobby-groups-list', '.phone-lobby-characters-list',
                 '.contact-list', '.chat-list', '.diary-toc-list', '.diary-page-body', '.diary-photo-back',
                 '.wangxiang-progress-popup', '.wangxiang-info-dialog-body', '.wangxiang-form-dialog-body',
                 '.diary-settings-body', '.diary-edit-body', '.diary-import-body', '.diary-edit-textarea',
@@ -775,15 +774,6 @@ export class PhoneShell {
         });
     }
     
-    _isLobbyMode(context = null) {
-        const ctx = context || window.VirtualPhone?.storage?.getContext?.() || window.SillyTavern?.getContext?.() || {};
-        const charName = String(ctx?.name2 || '').trim();
-        if (/^SillyTavern System$/i.test(charName)) return true;
-        const chatId = String(ctx?.chatMetadata?.file_name || ctx?.chatId || '').trim();
-        if (chatId) return false;
-        return !charName;
-    }
-
     _isStorageTruthy(key) {
         const raw = window.VirtualPhone?.storage?.get?.(key);
         return raw === true || raw === 'true' || raw === 1;
@@ -797,10 +787,9 @@ export class PhoneShell {
 
     _shouldUseRealTimeForPhoneDisplay() {
         const context = window.VirtualPhone?.storage?.getContext?.() || window.SillyTavern?.getContext?.() || {};
-        const isLobby = this._isLobbyMode(context);
-        const onlineOnlyKey = isLobby ? 'phone_lobby_wechat_online_only_mode' : 'wechat_online_only_mode';
-        const interopKey = isLobby ? 'phone_lobby_wechat_online_mode' : 'wechat_online_mode';
-        const realTimeKey = isLobby ? 'phone_lobby_wechat_online_only_real_time_enabled' : 'wechat_online_only_real_time_enabled';
+        const onlineOnlyKey = 'wechat_online_only_mode';
+        const interopKey = 'wechat_online_mode';
+        const realTimeKey = 'wechat_online_only_real_time_enabled';
         return this._isStorageTruthy(onlineOnlyKey)
             && !this._isStorageTruthy(interopKey)
             && this._isStorageEnabledByDefault(realTimeKey);

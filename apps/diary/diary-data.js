@@ -1112,9 +1112,7 @@ export class DiaryData {
     }
 
     _loadStoredWechatDataForDiary(context = null) {
-        const keys = this._isLobbyContextForDiary(context)
-            ? ['phone_wechat_data_lobby_global', 'wechat_data']
-            : ['wechat_data'];
+        const keys = ['wechat_data'];
 
         for (const key of keys) {
             const raw = this.storage?.get?.(key, false);
@@ -1132,20 +1130,7 @@ export class DiaryData {
     _getWechatMessageStorageKeysForDiary(chatId, context = null) {
         const safeChatId = String(chatId || '').trim();
         if (!safeChatId) return [];
-        const keys = [];
-        if (this._isLobbyContextForDiary(context)) keys.push(`phone_wechat_msg_lobby_${safeChatId}`);
-        keys.push(`wechat_msg_${safeChatId}`);
-        return [...new Set(keys)];
-    }
-
-    _isLobbyContextForDiary(context = null) {
-        const ctx = context || this._getContext();
-        const charName = String(ctx?.name2 || '').trim();
-        if (/^SillyTavern System$/i.test(charName)) return true;
-        const chatId = String(ctx?.chatMetadata?.file_name || ctx?.chatId || '').trim();
-        if (chatId) return false;
-        if (charName) return false;
-        return true;
+        return [`wechat_msg_${safeChatId}`];
     }
 
     _parseMaybeJsonArray(raw) {

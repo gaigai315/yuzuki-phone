@@ -2125,15 +2125,9 @@ export class WeiboView {
             // 必须开启在线模式才触发
             const storage = window.VirtualPhone?.storage;
             const onlineEnabled = !!storage && (
-                storage.get('phone_lobby_wechat_online_mode') === true ||
-                storage.get('phone_lobby_wechat_online_mode') === 'true' ||
-                storage.get('phone_lobby_wechat_online_mode') === 1 ||
                 storage.get('wechat_online_mode') === true ||
                 storage.get('wechat_online_mode') === 'true' ||
                 storage.get('wechat_online_mode') === 1 ||
-                storage.get('phone_lobby_wechat_online_only_mode') === true ||
-                storage.get('phone_lobby_wechat_online_only_mode') === 'true' ||
-                storage.get('phone_lobby_wechat_online_only_mode') === 1 ||
                 storage.get('wechat_online_only_mode') === true ||
                 storage.get('wechat_online_only_mode') === 'true' ||
                 storage.get('wechat_online_only_mode') === 1

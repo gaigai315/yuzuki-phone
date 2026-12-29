@@ -46,8 +46,6 @@ import {
     replacePhoneNamedEmojiTokens
 } from '../../config/phone-emoji.js';
 
-const LOBBY_LINK_CHARACTER_IDS_KEY = 'phone-lobby-link-character-ids';
-const LOBBY_LINK_GROUP_IDS_KEY = 'phone-lobby-link-group-ids';
 const WECHAT_STICKER_ALAPI_CACHE_KEY = 'phone_wechat_alapi_sticker_cache_v1';
 const WECHAT_STICKER_ALAPI_CACHE_MAX = 240;
 const WECHAT_STICKER_ALAPI_CACHE_TTL = 90 * 24 * 60 * 60 * 1000;
@@ -149,10 +147,6 @@ export class ChatView {
         this.selectedMessageIds = new Set();
         this.messageSelectionChatId = null;
         this._visibleMessageCounts = new Map();
-        this._lobbyPersonaProfileCache = new Map();
-        this._lobbyPersonaCacheTTL = 10 * 60 * 1000;
-        this._lobbyPersonaEmptyCacheTTL = 45 * 1000;
-        this._lobbyPersonaCacheMax = 128;
     }
 
     _readNonNegativeLimit(key, defaultValue = 0, maxValue = 9999) {
@@ -244,67 +238,6 @@ export class ChatView {
         } catch (e) {
             return 'default_chat';
         }
-    }
-
-    _isLobbyMode(context = null) {
-        const ctx = context || this._safeGetContext();
-        const charName = String(ctx?.name2 || '').trim();
-        if (/^SillyTavern System$/i.test(charName)) return true;
-        const chatId = String(ctx?.chatMetadata?.file_name || ctx?.chatId || '').trim();
-        if (chatId) return false;
-        if (charName) return false;
-        return true;
-    }
-
-    _parseIdList(raw) {
-        if (!raw) return { hasStored: false, list: [] };
-        try {
-            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (!Array.isArray(parsed)) return { hasStored: true, list: [] };
-            return {
-                hasStored: true,
-                list: parsed.map(item => String(item || '').trim()).filter(Boolean)
-            };
-        } catch (e) {
-            return { hasStored: true, list: [] };
-        }
-    }
-
-    _normalizeLobbyId(prefix, value, fallbackIndex = 0) {
-        const raw = String(value || '').trim();
-        if (raw) return `${prefix}:${raw}`;
-        return `${prefix}:idx_${fallbackIndex}`;
-    }
-
-    _collectLobbyEntries(candidates = []) {
-        const result = [];
-        const push = (value) => {
-            if (value === null || value === undefined) return;
-            if (Array.isArray(value)) {
-                value.forEach(item => push(item));
-                return;
-            }
-            result.push(value);
-        };
-
-        candidates.forEach((candidate) => {
-            if (!candidate) return;
-            if (Array.isArray(candidate)) {
-                push(candidate);
-                return;
-            }
-            if (typeof candidate !== 'object') return;
-
-            ['groups', 'groupList', 'list', 'items', 'data', 'character_groups', 'characterGroups', 'charGroups', 'characters'].forEach((key) => {
-                if (candidate[key] !== undefined) push(candidate[key]);
-            });
-
-            Object.values(candidate).forEach((value) => {
-                if (Array.isArray(value)) push(value);
-            });
-        });
-
-        return result;
     }
 
     _normalizeLookupName(value = '') {
@@ -415,519 +348,7 @@ export class ChatView {
         this.app.phoneShell?.showNotification('无法发送', `${name}已被拉黑，请先移除黑名单`, '⚠️');
     }
 
-    _extractPersonaUsers(context = null) {
-        const ctx = context || this._safeGetContext();
-        const users = [];
-        const seen = new Set();
-        const isLikelyValidPersonaName = (value) => {
-            const text = String(value || '').trim();
-            if (!text) return false;
-            const lower = text.toLowerCase();
-            if (text === '无') return false;
-            if (lower === 'user avatar' || lower === 'avatar' || lower === 'default') return false;
-            if (/\.png$|\.jpe?g$|\.webp$|\.gif$/i.test(text)) return false;
-            if (/^\d{10,}[-_a-z0-9.]*$/i.test(text)) return false;
-            if (text.length > 40) return false;
-            if (/当前聊天|当前角色|绑定|映射|设定描述|persona|avatar/i.test(text)) return false;
-            return true;
-        };
-        const append = (nameRaw, idRaw = '') => {
-            const name = String(nameRaw || '').trim();
-            if (!isLikelyValidPersonaName(name)) return;
-            const key = String(idRaw || name).trim().toLowerCase();
-            if (!key || seen.has(key)) return;
-            seen.add(key);
-            users.push({ id: key, name });
-        };
-
-        const candidates = [
-            window?.power_user?.personas,
-            ctx?.power_user?.personas
-        ];
-
-        candidates.forEach((personaStore) => {
-            if (!personaStore) return;
-            if (Array.isArray(personaStore)) {
-                personaStore.forEach((item, index) => {
-                    if (typeof item === 'string') {
-                        append(item, `arr_${index}_${item}`);
-                        return;
-                    }
-                    append(item?.name || item?.personaName || item?.user || item?.displayName, item?.avatar || item?.id || index);
-                });
-                return;
-            }
-            if (typeof personaStore === 'object') {
-                Object.entries(personaStore).forEach(([avatar, value]) => {
-                    if (typeof value === 'string') {
-                        append(value, avatar);
-                        return;
-                    }
-                    append(value?.name || value?.personaName || value?.displayName || value?.user, avatar);
-                });
-            }
-        });
-
-        const avatarContainers = document.querySelectorAll('#user_avatar_block .avatar-container, #user_avatar_block .avatar-container.interactable');
-        avatarContainers.forEach((node, index) => {
-            const text = String(
-                node.querySelector?.('.ch_name')?.textContent
-                || node.querySelector?.('.avatar_name')?.textContent
-                || node.querySelector?.('.name')?.textContent
-                || node.querySelector?.('.avatar_label')?.textContent
-                || ''
-            ).trim();
-            const avatarId = String(node.getAttribute?.('data-avatar-id') || '').trim();
-            append(text, avatarId || `dom_${index}_${text}`);
-        });
-
-        return users;
-    }
-
-    _extractLobbyCharacters(context = null) {
-        const ctx = context || this._safeGetContext();
-        const source = this._collectLobbyEntries([
-            window?.characters,
-            ctx?.characters,
-            window?.character_list,
-            ctx?.character_list
-        ]);
-        if (!Array.isArray(source) || source.length === 0) return [];
-        const list = [];
-        const seen = new Set();
-        source.forEach((char, index) => {
-            if (!char) return;
-            const name = String(char.name || char.data?.name || '').trim();
-            if (!name) return;
-            const id = this._normalizeLobbyId(
-                'char',
-                char.avatar || char.id || char.character_id || char.data?.name || name,
-                index
-            );
-            if (seen.has(id)) return;
-            seen.add(id);
-            const data = (char && typeof char.data === 'object') ? char.data : {};
-            list.push({
-                id,
-                name,
-                personality: String(char.personality || data.personality || '').trim(),
-                description: String(char.description || data.description || data.context || '').trim(),
-                scenario: String(char.scenario || data.scenario || '').trim(),
-                systemPrompt: String(char.system_prompt || data.system_prompt || '').trim()
-            });
-        });
-        return list;
-    }
-
-    _extractLobbyGroups(context = null) {
-        const ctx = context || this._safeGetContext();
-        const source = this._collectLobbyEntries([
-            window?.groups,
-            window?.character_groups,
-            window?.charGroups,
-            window?.characterGroups,
-            ctx?.groups,
-            ctx?.character_groups,
-            ctx?.characterGroups,
-            window?.groupCandidates,
-            ctx?.groupCandidates
-        ]);
-        const list = [];
-        const seen = new Set();
-        if (Array.isArray(source) && source.length > 0) {
-            source.forEach((group, index) => {
-                const isString = typeof group === 'string';
-                const name = String(isString ? group : (group?.name || group?.title || group?.id || '')).trim();
-                if (!name) return;
-                const rawMembers = Array.isArray(group?.members)
-                    ? group.members
-                    : (Array.isArray(group?.characters) ? group.characters : []);
-                const members = rawMembers
-                    .map(member => String(member?.name || member?.avatar || member || '').trim())
-                    .filter(Boolean);
-                const id = this._normalizeLobbyId('group', group?.id || group?.name || name, index);
-                if (seen.has(id)) return;
-                seen.add(id);
-                list.push({ id, name, members });
-            });
-        }
-
-        const personaUsers = this._extractPersonaUsers(ctx);
-        personaUsers.forEach((user, index) => {
-            const id = this._normalizeLobbyId('group_persona', user.id || user.name, index);
-            if (seen.has(id)) return;
-            seen.add(id);
-            list.push({ id, name: user.name, members: [user.name] });
-        });
-        return list;
-    }
-
-    _buildLobbySelection(context = null) {
-        const ctx = context || this._safeGetContext();
-        const isLobby = this._isLobbyMode(ctx);
-        if (!isLobby) return { isLobby: false, characters: [], groups: [] };
-
-        const storage = window.VirtualPhone?.storage;
-        const allCharacters = this._extractLobbyCharacters(ctx);
-        const allGroups = this._extractLobbyGroups(ctx);
-        const characterIds = this._parseIdList(storage?.get(LOBBY_LINK_CHARACTER_IDS_KEY));
-        const groupIds = this._parseIdList(storage?.get(LOBBY_LINK_GROUP_IDS_KEY));
-        const characterSet = new Set(
-            characterIds.hasStored ? characterIds.list : allCharacters.map(item => item.id)
-        );
-        const groupSet = new Set(
-            groupIds.hasStored ? groupIds.list : allGroups.map(item => item.id)
-        );
-        const selectedGroups = allGroups.filter(item => groupSet.has(item.id));
-        const byId = new Map(allCharacters.map(item => [String(item.id), item]));
-        const byName = new Map(allCharacters.map(item => [this._normalizeLookupName(item.name), item]));
-        const selectedCharacterMap = new Map();
-        allCharacters.forEach((item) => {
-            if (characterSet.has(item.id)) selectedCharacterMap.set(item.id, item);
-        });
-        selectedGroups.forEach((group) => {
-            const members = Array.isArray(group.members) ? group.members : [];
-            members.forEach((member) => {
-                const raw = String(member || '').trim();
-                if (!raw) return;
-                const memberIdKey = raw.startsWith('char:') ? raw : `char:${raw}`;
-                const matchedById = byId.get(memberIdKey);
-                if (matchedById) {
-                    selectedCharacterMap.set(matchedById.id, matchedById);
-                    return;
-                }
-                const matchedByName = byName.get(this._normalizeLookupName(raw));
-                if (matchedByName) {
-                    selectedCharacterMap.set(matchedByName.id, matchedByName);
-                }
-            });
-        });
-        return {
-            isLobby: true,
-            characters: Array.from(selectedCharacterMap.values()),
-            groups: selectedGroups
-        };
-    }
-
-    _resolveLobbySelectedUsers(lobbySelection = null) {
-        const selection = lobbySelection || this._buildLobbySelection(this._safeGetContext());
-        if (!selection?.isLobby) return [];
-        return (selection.groups || [])
-            .filter(item => String(item?.id || '').startsWith('group_persona:'))
-            .map(item => {
-                const members = Array.isArray(item?.members) ? item.members : [];
-                return String(members[0] || item?.name || '').trim();
-            })
-            .filter(Boolean);
-    }
-
-    _setLobbyPersonaCache(name = '', description = '') {
-        const key = this._normalizeLookupName(name);
-        if (!key || !this._lobbyPersonaProfileCache) return;
-        this._lobbyPersonaProfileCache.set(key, {
-            description: String(description || '').trim(),
-            ts: Date.now()
-        });
-        if (this._lobbyPersonaProfileCache.size > this._lobbyPersonaCacheMax) {
-            const oldestKey = this._lobbyPersonaProfileCache.keys().next().value;
-            if (oldestKey) this._lobbyPersonaProfileCache.delete(oldestKey);
-        }
-    }
-
-    _getLobbyPersonaCache(name = '') {
-        const key = this._normalizeLookupName(name);
-        if (!key || !this._lobbyPersonaProfileCache) return { hit: false, description: '' };
-        const entry = this._lobbyPersonaProfileCache.get(key);
-        if (!entry) return { hit: false, description: '' };
-        const description = String(entry.description || '').trim();
-        const ttl = description ? this._lobbyPersonaCacheTTL : this._lobbyPersonaEmptyCacheTTL;
-        if ((Date.now() - Number(entry.ts || 0)) > ttl) {
-            this._lobbyPersonaProfileCache.delete(key);
-            return { hit: false, description: '' };
-        }
-        return { hit: true, description };
-    }
-
-    _extractPersonaProfiles(context = null) {
-        const ctx = context || this._safeGetContext();
-        const profiles = [];
-        const seen = new Set();
-        const normalizeKey = (value = '') => this._normalizeLookupName(String(value || ''));
-        const pushProfile = (nameRaw, idRaw = '', descriptionRaw = '') => {
-            const name = String(nameRaw || '').trim();
-            if (!name) return;
-            const key = normalizeKey(name);
-            if (!key) return;
-            const description = String(descriptionRaw || '').trim();
-            if (seen.has(key)) {
-                if (!description) return;
-                const existed = profiles.find(item => item.key === key);
-                if (existed && !existed.description) existed.description = description;
-                return;
-            }
-            seen.add(key);
-            profiles.push({
-                key,
-                id: String(idRaw || name).trim().toLowerCase(),
-                name,
-                description
-            });
-        };
-
-        const avatarNameMap = new Map();
-        document.querySelectorAll('#user_avatar_block .avatar-container, #user_avatar_block .avatar-container.interactable').forEach((node, index) => {
-            const name = String(
-                node.querySelector?.('.ch_name')?.textContent
-                || node.querySelector?.('.avatar_name')?.textContent
-                || node.querySelector?.('.name')?.textContent
-                || node.querySelector?.('.avatar_label')?.textContent
-                || ''
-            ).trim();
-            if (!name) return;
-            const avatarId = String(node.getAttribute?.('data-avatar-id') || '').trim() || `dom_${index}_${name}`;
-            avatarNameMap.set(avatarId, name);
-            pushProfile(name, avatarId, '');
-        });
-
-        const candidates = [window?.power_user?.personas, ctx?.power_user?.personas];
-        candidates.forEach((personaStore) => {
-            if (!personaStore) return;
-            if (Array.isArray(personaStore)) {
-                personaStore.forEach((item, index) => {
-                    if (typeof item === 'string') return;
-                    const avatarId = String(item?.avatar || item?.id || '').trim();
-                    const name = String(item?.name || item?.personaName || item?.user || item?.displayName || avatarNameMap.get(avatarId) || '').trim();
-                    const description = String(
-                        item?.description
-                        || item?.desc
-                        || item?.persona
-                        || item?.content
-                        || item?.text
-                        || item?.prompt
-                        || item?.bio
-                        || item?.details
-                        || ''
-                    ).trim();
-                    pushProfile(name, avatarId || index, description);
-                });
-                return;
-            }
-            if (typeof personaStore === 'object') {
-                Object.entries(personaStore).forEach(([avatarId, value]) => {
-                    const safeAvatarId = String(avatarId || '').trim();
-                    if (typeof value === 'string') {
-                        const mappedName = String(avatarNameMap.get(safeAvatarId) || '').trim();
-                        if (mappedName) {
-                            pushProfile(mappedName, safeAvatarId, value);
-                        }
-                        return;
-                    }
-                    const name = String(
-                        value?.name
-                        || value?.personaName
-                        || value?.displayName
-                        || value?.user
-                        || avatarNameMap.get(safeAvatarId)
-                        || ''
-                    ).trim();
-                    const description = String(
-                        value?.description
-                        || value?.desc
-                        || value?.persona
-                        || value?.content
-                        || value?.text
-                        || value?.prompt
-                        || value?.bio
-                        || value?.details
-                        || ''
-                    ).trim();
-                    pushProfile(name, safeAvatarId, description);
-                });
-            }
-        });
-
-        const selectedName = String(
-            document.querySelector('#user_avatar_block .avatar-container.selected .ch_name')?.textContent
-            || document.querySelector('#user_avatar_block .avatar-container.selected .avatar_name')?.textContent
-            || document.querySelector('#user_avatar_block .avatar-container.selected .name')?.textContent
-            || ''
-        ).trim();
-        const selectedDescription = String(document.getElementById('persona_description')?.value || '').trim();
-        if (selectedName) pushProfile(selectedName, selectedName, selectedDescription);
-
-        return profiles;
-    }
-
-    async _collectPersonaProfilesByUserSelection(selectedUsers = []) {
-        const names = Array.isArray(selectedUsers)
-            ? selectedUsers.map(item => String(item || '').trim()).filter(Boolean)
-            : [];
-        if (names.length === 0) return [];
-
-        const containers = Array.from(document.querySelectorAll('#user_avatar_block .avatar-container, #user_avatar_block .avatar-container.interactable'));
-        if (containers.length === 0) return names.map(name => ({ name, description: '' }));
-
-        const normalizeKey = (value = '') => this._normalizeLookupName(String(value || ''));
-        const getNameFromNode = (node) => String(
-            node?.querySelector?.('.ch_name')?.textContent
-            || node?.querySelector?.('.avatar_name')?.textContent
-            || node?.querySelector?.('.name')?.textContent
-            || node?.querySelector?.('.avatar_label')?.textContent
-            || ''
-        ).trim();
-        const byName = new Map();
-        containers.forEach((node) => {
-            const name = getNameFromNode(node);
-            const key = normalizeKey(name);
-            if (!key || byName.has(key)) return;
-            byName.set(key, node);
-        });
-
-        const sleep = (ms = 120) => new Promise(resolve => setTimeout(resolve, ms));
-        const readPersonaDescription = () => String(document.getElementById('persona_description')?.value || '').trim();
-        const dispatchSelect = (node) => {
-            if (!node) return;
-            const target = node.querySelector?.('.avatar, .avatar_img, .avatar-image, img, .ch_name, .avatar_name, .name') || node;
-            const mouseTypes = ['mousedown', 'mouseup', 'click'];
-            const pointerTypes = ['pointerdown', 'pointerup'];
-
-            pointerTypes.forEach((type) => {
-                try {
-                    if (typeof window.PointerEvent === 'function') {
-                        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
-                    }
-                } catch (_) {}
-            });
-
-            mouseTypes.forEach((type) => {
-                try {
-                    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-                } catch (_) {}
-            });
-
-            try { node.click?.(); } catch (_) {}
-            try { target.click?.(); } catch (_) {}
-        };
-        const waitNodeSelected = async (node, timeoutMs = 900) => {
-            const start = Date.now();
-            while (Date.now() - start < timeoutMs) {
-                if (node?.classList?.contains('selected')) return true;
-                await sleep(60);
-            }
-            return !!node?.classList?.contains('selected');
-        };
-        const waitPersonaUpdate = async (beforeText = '', { expectChange = true, timeoutMs = 1400 } = {}) => {
-            const base = String(beforeText || '').trim();
-            if (!expectChange && base) return base;
-            const start = Date.now();
-            while (Date.now() - start < timeoutMs) {
-                const current = readPersonaDescription();
-                if (current && (!expectChange || current !== base)) return current;
-                await sleep(60);
-            }
-            return readPersonaDescription();
-        };
-        const selectedBefore = document.querySelector('#user_avatar_block .avatar-container.selected');
-        const results = [];
-
-        for (const userName of names) {
-            const key = normalizeKey(userName);
-            const targetNode = byName.get(key);
-            if (!targetNode) {
-                results.push({ name: userName, description: '' });
-                continue;
-            }
-
-            let description = '';
-            for (let attempt = 0; attempt < 3; attempt++) {
-                const wasSelected = targetNode.classList.contains('selected');
-                const beforeText = readPersonaDescription();
-                if (!wasSelected || !beforeText) {
-                    dispatchSelect(targetNode);
-                    await waitNodeSelected(targetNode, 900);
-                }
-                description = await waitPersonaUpdate(beforeText, {
-                    expectChange: !wasSelected,
-                    timeoutMs: wasSelected ? 700 : 1500
-                });
-                if (description) break;
-                await sleep(140);
-            }
-
-            results.push({ name: userName, description });
-        }
-
-        if (selectedBefore && document.body.contains(selectedBefore) && !selectedBefore.classList.contains('selected')) {
-            dispatchSelect(selectedBefore);
-            await waitNodeSelected(selectedBefore, 900);
-            await sleep(100);
-        }
-
-        return results;
-    }
-
-    async _resolveLobbySelectedUserProfiles(lobbySelection = null, context = null) {
-        const selectedUsers = this._resolveLobbySelectedUsers(lobbySelection);
-        if (selectedUsers.length === 0) return [];
-        const profileMap = new Map(
-            this._extractPersonaProfiles(context).map(item => [this._normalizeLookupName(item.name), item])
-        );
-        const mergedProfiles = selectedUsers.map((name) => {
-            const matched = profileMap.get(this._normalizeLookupName(name));
-            return {
-                name: String(name || '').trim(),
-                description: String(matched?.description || '').trim()
-            };
-        }).filter(item => item.name);
-
-        mergedProfiles.forEach((item) => {
-            if (item.description) this._setLobbyPersonaCache(item.name, item.description);
-        });
-
-        const missingNames = [];
-        mergedProfiles.forEach((item) => {
-            if (item.description) return;
-            const cached = this._getLobbyPersonaCache(item.name);
-            if (cached.hit) {
-                item.description = cached.description;
-                return;
-            }
-            missingNames.push(item.name);
-        });
-
-        if (missingNames.length > 0) {
-            const dynamicProfiles = await this._collectPersonaProfilesByUserSelection(missingNames);
-            const dynamicMap = new Map(dynamicProfiles.map(item => [this._normalizeLookupName(item.name), String(item.description || '').trim()]));
-            mergedProfiles.forEach((item) => {
-                if (item.description) return;
-                item.description = dynamicMap.get(this._normalizeLookupName(item.name)) || '';
-            });
-        }
-
-        mergedProfiles.forEach((item) => {
-            this._setLobbyPersonaCache(item.name, item.description || '');
-        });
-
-        return mergedProfiles;
-    }
-
-    _formatLobbyCharacterDetail(item = {}) {
-        const name = String(item?.name || '').trim() || '未命名角色';
-        const lines = [`- ${name}`];
-        const description = String(item?.description || '').trim();
-        const personality = String(item?.personality || '').trim();
-        const scenario = String(item?.scenario || '').trim();
-        const systemPrompt = String(item?.systemPrompt || '').trim();
-
-        if (description) lines.push(`  描述：${description}`);
-        if (personality) lines.push(`  性格：${personality}`);
-        if (scenario) lines.push(`  场景：${scenario}`);
-        if (systemPrompt) lines.push(`  系统提示词：${systemPrompt}`);
-        if (lines.length === 1) lines.push('  （暂无可用详情）');
-        return lines.join('\n');
-    }
-
-    // 🔥 判断当前会话是否开启手机内 AI 互动（互通模式或线上模式）
+    // 🔥 判断当前会话是否开启手机内 AI 互动（剧情模式或现实模式）
     isOnlineMode() {
         const storage = window.VirtualPhone?.storage;
         if (!storage) return false;
@@ -956,10 +377,7 @@ export class ChatView {
         const onlineOnlyEnabled = onlineOnlyVal === true || onlineOnlyVal === 'true' || onlineOnlyVal === 1;
         if (!onlineOnlyEnabled) return false;
 
-        const isLobby = this._isLobbyMode?.(context);
-        const timeKey = isLobby
-            ? 'phone_lobby_wechat_online_only_real_time_enabled'
-            : 'wechat_online_only_real_time_enabled';
+        const timeKey = 'wechat_online_only_real_time_enabled';
         const val = storage.get(timeKey);
         return val === undefined || val === null || val === '' || val === true || val === 'true' || val === 1;
     }
@@ -976,7 +394,7 @@ export class ChatView {
     }
 
     _notifyOnlineModeRequired() {
-        this.app?.phoneShell?.showNotification?.('离线模式', '请先在设置中开启微信互通模式或线上模式', '⚠️');
+        this.app?.phoneShell?.showNotification?.('离线模式', '请先在设置中开启剧情模式或现实模式', '⚠️');
     }
 
     _stripWechatCommentWrapper(text) {
@@ -2027,28 +1445,6 @@ export class ChatView {
         (Array.isArray(targetChat.members) ? targetChat.members : []).forEach(pushName);
         this._getGroupChatParticipants(targetChat).forEach(pushName);
 
-        const lobbySelection = this._buildLobbySelection(context || this._safeGetContext());
-        if (lobbySelection?.isLobby) {
-            const groupKey = normalizeKey(targetChat.name);
-            const existingMemberKeys = new Set(names.map(item => normalizeKey(item)).filter(Boolean));
-
-            (lobbySelection.groups || []).forEach((group) => {
-                const groupNameKey = normalizeKey(group?.name);
-                const groupMembers = Array.isArray(group?.members) ? group.members : [];
-                const memberKeys = groupMembers.map(item => normalizeKey(item)).filter(Boolean);
-                const isCurrentGroup = groupKey && groupNameKey && groupNameKey === groupKey;
-                const overlapsSavedMembers = memberKeys.some(key => existingMemberKeys.has(key));
-                const onlySelectedPersonaGroup = String(group?.id || '').startsWith('group_persona:');
-
-                if (isCurrentGroup || overlapsSavedMembers || onlySelectedPersonaGroup) {
-                    groupMembers.forEach(pushName);
-                }
-            });
-
-            (lobbySelection.characters || []).forEach(character => pushName(character?.name));
-            this._resolveLobbySelectedUsers(lobbySelection).forEach(pushName);
-        }
-
         return names;
     }
 
@@ -2090,7 +1486,7 @@ export class ChatView {
         return allowed.includes(normalized) ? normalized : '';
     }
 
-    _filterGroupMessagesByParticipants(messages = [], participants = [], contextLabel = '群聊', options = {}) {
+    _filterGroupMessagesByParticipants(messages = [], participants = [], contextLabel = '群聊') {
         const list = Array.isArray(messages) ? messages : [];
         const allowed = Array.isArray(participants)
             ? participants.map(item => String(item || '').trim()).filter(Boolean)
@@ -2115,10 +1511,6 @@ export class ChatView {
                 senders: Array.from(new Set(dropped.map(item => String(item || '').trim()).filter(Boolean))),
                 allowed
             };
-            if (options.keepAllWhenAllDropped && filtered.length === 0 && list.length > 0) {
-                console.warn('⚠️ [微信大厅] 群成员过滤名单不兼容，已保留本轮AI群聊回复:', logData);
-                return list;
-            }
             console.warn('⚠️ [微信] 已丢弃非群成员发言:', logData);
         }
 
@@ -2285,25 +1677,6 @@ export class ChatView {
         pushAlias(contactByName?.remark);
         pushAlias(contactById?.realName);
         pushAlias(contactByName?.realName);
-
-        const lobbySelection = this._buildLobbySelection(context || this._safeGetContext());
-        if (lobbySelection?.isLobby) {
-            const chatKey = this._normalizeLookupName(targetChat.name);
-            const matchedCharacters = (lobbySelection.characters || []).filter((character) => {
-                const charKey = this._normalizeLookupName(character?.name);
-                return chatKey && charKey && (chatKey === charKey || chatKey.includes(charKey) || charKey.includes(chatKey));
-            });
-            matchedCharacters.forEach(character => pushAlias(character?.name));
-
-            (lobbySelection.groups || []).forEach((group) => {
-                const members = Array.isArray(group?.members) ? group.members : [];
-                const hasTargetMember = members.some(member => {
-                    const memberKey = this._normalizeLookupName(member);
-                    return chatKey && memberKey && (memberKey === chatKey || memberKey.includes(chatKey) || chatKey.includes(memberKey));
-                });
-                if (hasTargetMember) members.forEach(pushAlias);
-            });
-        }
 
         return aliases;
     }
@@ -11719,7 +11092,6 @@ renderChatRoom(chat) {
                 const currentGroupParticipants = isGroupChat
                     ? this._collectGroupParticipantsForFilter(currentGroupChat, context)
                     : [];
-                const keepLobbyGroupRepliesOnMismatch = isGroupChat && this._buildLobbySelection(context)?.isLobby;
 
                 // 如果AI使用了跨聊天多开标签 <wechat> 或包含了 --- 分隔符
                 if (aiRawText.includes('---')) {
@@ -12020,9 +11392,7 @@ renderChatRoom(chat) {
                         .map(normalizeInlineSingleReply);
                     triggerOffline = isWechatInteropModeEnabledForOfflineTransfer() && parsedMessages.some(messageHasOfflineTransferTag);
                 } else {
-                    parsedMessages = this._filterGroupMessagesByParticipants(parsedMessages, currentGroupParticipants, savedChatName, {
-                        keepAllWhenAllDropped: !options.groupJoinWelcome && keepLobbyGroupRepliesOnMismatch
-                    })
+                    parsedMessages = this._filterGroupMessagesByParticipants(parsedMessages, currentGroupParticipants, savedChatName)
                         .map(message => this._normalizeGeneratedUserReply(message, savedChatName || '当前群聊'))
                         .filter(Boolean);
                 }
@@ -12136,10 +11506,7 @@ renderChatRoom(chat) {
                     if (isBgGroupChat) {
                         bgGroupParticipants = this._collectGroupParticipantsForFilter(bgChat, context);
                         const beforeCount = msgs.length;
-                        const isLobbyBgGroup = this._buildLobbySelection(context)?.isLobby;
-                        msgs = this._filterGroupMessagesByParticipants(msgs, bgGroupParticipants, targetName, {
-                            keepAllWhenAllDropped: isLobbyBgGroup
-                        });
+                        msgs = this._filterGroupMessagesByParticipants(msgs, bgGroupParticipants, targetName);
                         if (msgs.length === 0) {
                             console.warn('⚠️ [微信] 后台群聊消息全部来自非群成员，已跳过:', { group: targetName, beforeCount });
                             continue;
@@ -12982,11 +12349,6 @@ renderChatRoom(chat) {
         const messages = [];
         const isProactive = !!options.proactive;
         const proactiveMeta = options.proactiveMeta || {};
-        const lobbySelection = this._buildLobbySelection(context);
-        const lobbyUsers = this._resolveLobbySelectedUsers(lobbySelection);
-        const lobbyUserProfiles = await this._resolveLobbySelectedUserProfiles(lobbySelection, context);
-        const primaryLobbyUser = lobbyUsers.length > 0 ? lobbyUsers[0] : '';
-
         // 🔥🔥🔥 快照绑定：优先使用传入的 targetChatId，防止倒计时期间切换窗口导致串味
         const targetChat = targetChatId
             ? this.app.wechatData.getChatList().find(c => c.id === targetChatId)
@@ -12995,7 +12357,7 @@ renderChatRoom(chat) {
         // ========================================
         // 1️⃣ 获取角色名和用户名（参考记忆插件）
         // ========================================
-        const userName = (lobbySelection.isLobby && primaryLobbyUser) ? primaryLobbyUser : (context.name1 || '用户');
+        const userName = (context.name1 || '用户');
         const wechatUserName = String(this.app?.wechatData?.getUserInfo?.()?.name || '').trim();
         const userIdentityAliasMessage = wechatUserName && wechatUserName !== userName
             ? {
@@ -13041,61 +12403,16 @@ renderChatRoom(chat) {
             }
         }
 
-        if (profileContextEnabled && lobbySelection.isLobby && lobbySelection.characters.length > 0) {
-            const lobbyCharacterSummary = lobbySelection.characters.map(item => this._formatLobbyCharacterDetail(item)).join('\n');
-            messages.push({
-                role: 'system',
-                content: `【大厅联动白名单】当前是酒馆大厅模式，线上微信聊天只可参考以下角色卡：\n${lobbyCharacterSummary}`,
-                name: 'SYSTEM (大厅角色白名单)',
-                isPhoneMessage: true
-            });
-        }
-
-        if (profileContextEnabled && lobbySelection.isLobby && lobbySelection.groups.length > 0) {
-            const lobbyGroupSummary = lobbySelection.groups.map(item => {
-                const memberText = Array.isArray(item.members) && item.members.length > 0
-                    ? `（成员：${item.members.join('、')}）`
-                    : '';
-                return `${item.name}${memberText}`;
-            }).join('；');
-            messages.push({
-                role: 'system',
-                content: `【大厅联动用户组】当前是酒馆大厅模式，线上微信聊天优先使用以下用户组关系：${lobbyGroupSummary}`,
-                name: 'SYSTEM (大厅用户组白名单)',
-                isPhoneMessage: true
-            });
-        }
-
         // ========================================
         // 3️⃣ 用户信息（Persona）
         // ========================================
         // 从 DOM 读取用户 Persona
         const personaTextarea = document.getElementById('persona_description');
-        if (profileContextEnabled && !lobbySelection.isLobby && personaTextarea && personaTextarea.value && personaTextarea.value.trim()) {
+        if (profileContextEnabled && personaTextarea && personaTextarea.value && personaTextarea.value.trim()) {
             messages.push({
                 role: 'system',
                 content: `【用户信息】\n${personaTextarea.value.trim()}`,
                 name: 'SYSTEM (用户Persona)',
-                isPhoneMessage: true
-            });
-        }
-
-        if (profileContextEnabled && lobbySelection.isLobby) {
-            if (lobbyUserProfiles.length > 0) {
-                const profileText = lobbyUserProfiles.map(item => `【${item.name}】\n${item.description || '暂无该用户人设'}`).join('\n\n');
-                messages.push({
-                    role: 'system',
-                    content: `【大厅用户人设】\n${profileText}`,
-                    name: 'SYSTEM (大厅用户人设)',
-                    isPhoneMessage: true
-                });
-            }
-            messages.push({
-                role: 'system',
-                content: lobbyUsers.length > 0
-                    ? `【大厅用户规则】当前大厅已勾选用户：${lobbyUsers.join('、')}。以“${primaryLobbyUser}”作为主用户视角，其余勾选用户可作为同场互动消息来源。`
-                    : '【大厅用户规则】当前大厅未勾选具体用户，按默认用户视角处理。',
-                name: 'SYSTEM (大厅用户规则)',
                 isPhoneMessage: true
             });
         }
@@ -13177,19 +12494,6 @@ renderChatRoom(chat) {
         const contextLimit = readPhoneContextLimit(window.VirtualPhone?.storage || this.app?.storage);
 
         if (contextLimit > 0 && context.chat && Array.isArray(context.chat) && context.chat.length > 0) {
-            const isLobbySystemNoise = (msg, rawContent = '') => {
-                if (!lobbySelection.isLobby) return false;
-                if (msg?.is_user) return false;
-                const plainText = String(rawContent || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-                if (!plainText) return true;
-                if (plainText === '[Start a new chat]') return true;
-                if (plainText.includes('API 连接') && plainText.includes('角色管理') && plainText.includes('扩展程序')) return true;
-                if (/如果您已连接到一个\s*API/.test(plainText)) return true;
-                if (/将角色设为欢迎页面的助手/.test(plainText)) return true;
-                if (/menu_button|drawer-opener|sys-settings-button|rightNavHolder|extensions-settings-button/i.test(String(rawContent || ''))) return true;
-                return false;
-            };
-
             const collectedContextMessages = [];
             for (let idx = context.chat.length - 1; idx >= 0 && collectedContextMessages.length < contextLimit; idx--) {
                 const msg = context.chat[idx];
@@ -13206,7 +12510,6 @@ renderChatRoom(chat) {
                 // 清理 base64 图片（防止请求体过大）
                 content = content.replace(/<img[^>]*src=["']data:image[^"']*["'][^>]*>/gi, '[图片]');
                 content = content.replace(/!\[[^\]]*\]\(data:image[^)]*\)/gi, '[图片]');
-                if (isLobbySystemNoise(msg, content)) continue;
 
                 content = content.trim();
 
@@ -13382,7 +12685,7 @@ renderChatRoom(chat) {
         }
 
         // ========================================
-        // 5.5️⃣ 手机聊天系统提示词（线上模式）
+        // 5.5️⃣ 手机聊天系统提示词（现实模式）
         // 🔥 放在跨聊天上下文之后，让AI先看历史再看规则
         // ========================================
         if (!isGroupChat) {
@@ -13944,7 +13247,7 @@ renderChatRoom(chat) {
                 finalUserContent += useRealTimeForOnlineChat
                     ? `\n- 【现实时间】当前现实时间为 ${currentDateTimeText}；距离上次线上主动触发约 ${elapsedMinutes} 分钟，用户设置的触发间隔为 ${intervalMinutes} 分钟。`
                     : `\n- 【剧情时间】当前剧情时间为 ${currentDateTimeText || currentTime}；现实距离上次线上主动触发约 ${elapsedMinutes} 分钟，用户设置的触发间隔为 ${intervalMinutes} 分钟。`;
-                finalUserContent += '\n- 本轮不是用户刚刚发消息，而是线上模式定时主动触发；你必须让合适的微信好友或微信群主动联系用户。';
+                finalUserContent += '\n- 本轮不是用户刚刚发消息，而是现实模式定时主动触发；你必须让合适的微信好友或微信群主动联系用户。';
                 finalUserContent += '\n- 微信消息部分必须只包含一个 <wechat>...</wechat> 标签；允许按上一条并行输出协议在标签后追加独立 moments JSON，除此之外禁止解释或输出其他标签外文字。';
                 finalUserContent += '\n- 必须同时审视【手机微信已有消息】里的单聊窗口和群聊窗口；可以选择一个最合理的单聊、一个最合理的群聊，或在同一个 <wechat> 中输出多个合理窗口。';
                 finalUserContent += '\n- 窗口名必须来自已有微信聊天记录窗口，且格式沿用现有微信线上单聊/群聊规则。';
@@ -14055,7 +13358,7 @@ renderChatRoom(chat) {
                 ? `当前现实时间：${currentDateTimeText}`
                 : `当前剧情时间：${currentDateTimeText || '未知'}`,
             `距离上次线上主动触发约 ${elapsedMinutes} 分钟；用户设置的自动触发间隔为 ${intervalMinutes} 分钟。`,
-            '这是线上模式定时主动触发，不是用户主动发消息。你必须复用下方微信线上单聊和微信群聊规则，输出标准 <wechat> 标签，让合适的好友或群聊主动联系用户。',
+            '这是现实模式定时主动触发，不是用户主动发消息。你必须复用下方微信线上单聊和微信群聊规则，输出标准 <wechat> 标签，让合适的好友或群聊主动联系用户。',
             '',
             singlePrompt ? `【复用：微信线上单聊提示词】\n${singlePrompt}` : '',
             groupPrompt ? `【复用：微信群聊提示词】\n${groupPrompt}` : ''
@@ -14638,7 +13941,7 @@ renderChatRoom(chat) {
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 14px;">
                             <div style="min-width: 0;">
                                 <div style="font-size: 16px; color: #000;">注入角色卡和用户信息</div>
-                                <div style="font-size: 12px; color: #999; margin-top: 3px; line-height: 1.35;">关闭后，仅当前好友聊天不再带入角色卡、用户 Persona 和大厅角色/用户资料</div>
+                                <div style="font-size: 12px; color: #999; margin-top: 3px; line-height: 1.35;">关闭后，仅当前好友聊天不再带入角色卡、用户 Persona</div>
                             </div>
                             <label class="toggle-switch" style="flex: 0 0 auto;">
                                 <input type="checkbox" id="wechat-profile-context-toggle" ${profileContextEnabled ? 'checked' : ''}>
@@ -16874,7 +16177,7 @@ ${groupParticipants.join('、') || '暂无成员'}
                 if (msgLines) {
                     messages = msgLines.map(line => line.replace(/\[(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?|HH[:：]MM|\d{1,4})\]\s*/, '').trim());
                 }
-                // 如果没有时间戳格式，按行提取（线上模式 发送者: 内容）
+                // 如果没有时间戳格式，按行提取（现实模式 发送者: 内容）
                 if (messages.length === 0) {
                     messages = contactBlock[1].split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('type:') && !l.startsWith('date:'));
                 }

@@ -15,7 +15,7 @@ test('interaction help is always visible above the interaction fold', () => {
     );
     assert.match(
         settingsSource,
-        /data-settings-interaction-help[\s\S]*?<strong>使用说明：<\/strong>[\s\S]*?1\. 开启“互通模式”或“线上模式”，二选一[\s\S]*?2\. 互通模式为正文与小手机线上内容互通[\s\S]*?3\. 线上模式为小手机内容不与正文互通；线上模式分为同步现实时间\/同步剧情时间。[\s\S]*?4\. 线上注入设置不分“互通模式”或“线上模式”模式，仅为使用小手机上聊天时设置。/
+        /data-settings-interaction-help[\s\S]*?<strong>使用说明：<\/strong>[\s\S]*?1\. 开启“剧情模式”或“现实模式”，二选一[\s\S]*?2\. 剧情模式下，酒馆正文与小手机微信内容互通[\s\S]*?3\. 现实模式下，小手机内容不与正文互通，默认同步现实时间，也可切换为剧情时间。[\s\S]*?4\. 线上注入设置不分“剧情模式”或“现实模式”模式，仅为使用小手机上聊天时设置。/
     );
     assert.doesNotMatch(settingsSource, /📡 互动方式/);
     assert.match(
@@ -32,11 +32,11 @@ test('interaction help is always visible above the interaction fold', () => {
 test('online mode and its dependent controls live in an independent fold', () => {
     assert.match(
         settingsSource,
-        /data-settings-online-mode-controls[\s\S]*?<div class="setting-label">启用线上模式<\/div>[\s\S]*?id="setting-wechat-online-only-mode"[\s\S]*?\$\{wechatOnlineControlsHtml\}/
+        /data-settings-online-mode-controls[\s\S]*?<div class="setting-label">启用现实模式<\/div>[\s\S]*?id="setting-wechat-online-only-mode"[\s\S]*?\$\{wechatOnlineControlsHtml\}/
     );
     assert.match(
         settingsSource,
-        /data-settings-section="online-mode"[\s\S]*?<span>📱 线上模式设置<\/span>[\s\S]*?data-settings-online-mode-content/
+        /data-settings-section="online-mode"[\s\S]*?<span>📱 现实模式设置<\/span>[\s\S]*?data-settings-online-mode-content/
     );
     assert.match(
         settingsSource,
@@ -69,6 +69,6 @@ test('interop defaults offline injections on without overwriting later user choi
     assert.doesNotMatch(settingsSource, /_disableWechatOfflineInjectionToggles/);
     assert.doesNotMatch(
         settingsSource,
-        /线上模式切换[\s\S]*?this\.storage\.set\('offline-wechat-prompt-enabled', false\)/
+        /现实模式切换[\s\S]*?this\.storage\.set\('offline-wechat-prompt-enabled', false\)/
     );
 });
