@@ -14,7 +14,7 @@
 // SillyTavern 扩展插件
 // ========================================
 
-import { createHosting } from './config/offline-wechat.js?v=20261230-shared-connection';
+import { createHosting } from './config/offline-wechat.js?v=20261230-random-host';
 import { captureWechatPaymentState, parseWechatGroupRedPacket, parseWechatPaymentAction } from './apps/wechat/payment-action.js';
 import { getTavernUserAvatarCandidates } from './apps/wechat/user-avatar.js';
 import { resolveOfflineWechatCallDecisions } from './apps/wechat/offline-call-decision.js?v=20261120-story-call-end';
@@ -1574,7 +1574,7 @@ if (window.GGP_Loaded) {
     // 🔥 按需加载设置模块
     async function loadSettingsModule() {
         if (!SettingsApp) {
-            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261230-shared-connection`);
+            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261230-random-host`);
             SettingsApp = module.SettingsApp;
         }
         return SettingsApp;

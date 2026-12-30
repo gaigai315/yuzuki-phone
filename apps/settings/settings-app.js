@@ -1582,7 +1582,7 @@ export class SettingsApp {
                         padding: 6px 10px 10px !important;
                         background: #fff !important;
                     }
-                    #phone-panel-content .phone-screen [data-yzp-host] [data-host-source] {
+                    #phone-panel-content .phone-screen [data-yzp-host] :is([data-host-source], [data-host-timing]) {
                         display: block;
                         width: 100%;
                         margin-top: 5px;
@@ -2399,7 +2399,14 @@ export class SettingsApp {
                                         <button type="button" class="setting-btn" data-host-generate>一键生成</button>
                                         <button type="button" class="setting-btn" data-host-copy>复制密钥</button>
                                     </div>
-                                    <label>请求间隔（1～1440 分钟）<input data-host-interval type="number" min="1" max="1440" value="30"></label>
+                                    <label>触发方式
+                                        <select data-host-timing>
+                                            <option value="fixed">固定间隔</option>
+                                            <option value="random">随机时间</option>
+                                        </select>
+                                    </label>
+                                    <div class="setting-desc" data-host-random-note hidden>全天分段随机触发，在线时跳过，不补发。</div>
+                                    <label data-host-interval-row>请求间隔（1～1440 分钟）<input data-host-interval type="number" min="1" max="1440" value="30"></label>
                                     <label>每日请求上限<input data-host-limit type="number" min="1" max="100" value="12"></label>
                                     <div class="setting-label">允许主动联系的微信窗口</div>
                                     <div data-host-targets></div>
@@ -6339,7 +6346,7 @@ export class SettingsApp {
             return this._showPhoneConfirm({
             title: '离线托管说明',
             message: [
-                '仅对当前酒馆会话生效。首次请求从最后一次在线同步起算，至少等待 3 分钟。若设置的请求间隔更长，则按该间隔等待，最长运行 72 小时。',
+                '仅对当前酒馆会话生效。离线至少 3 分钟后才会请求，最长运行 72 小时。固定模式按设置的间隔等待。随机模式按上限将 24 小时分段，每段随机一次，在线或等待期间错过的请求不补发。',
                 '跟随小手机时，微信独立 API 的地址、模型和密钥会加密同步至托管服务，预设变更也会同步。服务运行时可解密。切换为 Cloudflare 自定义 API 并同步后会移除云端预设副本。',
                 '服务地址和 ACCESS_TOKEN 在当前浏览器的同一酒馆站点共享。每个会话单独启用，已启用的会话保留原连接。首次使用可生成密钥，复制到 Cloudflare 的 ACCESS_TOKEN 并部署。已有密钥请直接粘贴。',
                 '启用后将向此服务及其模型发送所选窗口按微信权限可见的聊天记录、角色与用户资料、记忆、世界书、正文和提示词，可能包含跨聊天记忆。仅使用你信任的服务。模型调用会产生费用。'

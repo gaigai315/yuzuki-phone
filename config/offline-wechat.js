@@ -211,6 +211,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
                 '？该服务可解密并调用模型，后续更换预设也会自动同步。请仅授权可信的自建服务。')) return false;
         }
         const result = await request(entry, 'check', {source:entry.source});
+        if (entry.timing === 'random' && !result.randomTiming) throw Error('随机时间需要先更新 Cloudflare 托管服务');
         if (follow && !result.phoneApi) throw Error('请先更新 Cloudflare 托管服务');
         return true;
     }
@@ -228,6 +229,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
         try {
             status('正在同步…');
             const response = await request(cfg, 'enter');
+            if (cfg.timing === 'random' && !response.randomTiming) throw Error('随机时间需要先更新 Cloudflare 托管服务');
             check();
             lastBeat = Date.now();
             if (busy()) { status('等待当前生成结束'); schedule(15000); return; }
@@ -273,7 +275,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
                 return;
             }
             const settings = phone().apiManager.getCompletionSettings?.('wechat');
-            const payload = { maxTokens: settings?.maxTokens, stream: settings?.stream, targets, anchor, interval: cfg.interval, limit: cfg.limit, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+            const payload = { maxTokens: settings?.maxTokens, stream: settings?.stream, targets, anchor, timing: cfg.timing || 'fixed', interval: cfg.interval, limit: cfg.limit, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
             payload.source = cfg.source === 'phone' ? 'phone' : 'cloud';
             if (payload.source === 'phone' && targets.length) {
                 if (!response.phoneApi) throw Error('请先更新 Cloudflare 托管服务');
@@ -309,7 +311,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
         try {
             sharedConnection(cfg);
             const {ids, interval, limit} = cfg;
-            localStorage.setItem('yzp.offline.draft.' + identity, JSON.stringify({ids, interval, limit, source:cfg.source || 'cloud'}));
+            localStorage.setItem('yzp.offline.draft.' + identity, JSON.stringify({ids, interval, limit, timing:cfg.timing || 'fixed', source:cfg.source || 'cloud'}));
             await request(cfg, 'stop');
             if (key() !== identity) return false;
             localStorage.removeItem(localKey(identity));
@@ -364,6 +366,14 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
         const address = field('url');
         const intervalField = field('interval'), limitField = field('limit');
         const source = field('source');
+        const timing = field('timing');
+        const showTiming = value => {
+            timing.value = value === 'random' ? 'random' : 'fixed';
+            const random = timing.value === 'random';
+            field('interval-row').hidden = random;
+            field('random-note').hidden = !random;
+            intervalField.disabled = random;
+        };
         const describe = () => {
             field('source-note').textContent = source.value === 'phone'
                 ? '微信独立 API 的地址、模型和密钥将加密同步至自建服务。'
@@ -378,6 +388,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
             const connection = cfg || shared;
             address.value = connection?.url || '';
             secret.value = connection?.token || '';
+            showTiming(draft?.timing);
             intervalField.value = draft?.interval ?? '30';
             limitField.value = draft?.limit ?? '12';
             ids = Array.isArray(draft?.ids) ? draft.ids : [];
@@ -396,10 +407,30 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
             if (identity !== key() || start !== epoch || config()) return;
             try {
                 if (credentials === true) saveConnection({url:address.value, token:secret.value});
-                localStorage.setItem(draftKey, JSON.stringify({source:source.value,
+                localStorage.setItem(draftKey, JSON.stringify({source:source.value, timing:timing.value,
                     interval:intervalField.value, limit:limitField.value, ids}));
                 if (!button.disabled) status('');
             } catch { status('本机保存失败，请检查浏览器存储权限'); }
+        };
+        timing.onchange = async () => {
+            showTiming(timing.value);
+            if (!cfg) return saveDraft();
+            if (identity !== key() || start !== epoch || config()?.channel !== cfg.channel) return;
+            timing.disabled = true;
+            try {
+                if (timing.value === 'random') {
+                    const current = config();
+                    const result = await request(current,'check',{source:current.source});
+                    if (!result.randomTiming) throw Error('随机时间需要先更新 Cloudflare 托管服务');
+                }
+                if (identity !== key() || start !== epoch || config()?.channel !== cfg.channel) return;
+                localStorage.setItem(localKey(identity),JSON.stringify({...config(),timing:timing.value}));
+                changed();
+            } catch (err) { status(err.message); }
+            finally {
+                showTiming(config()?.timing);
+                timing.disabled = false;
+            }
         };
         source.onchange = async () => {
             describe();
@@ -407,7 +438,7 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
             if (identity !== key() || start !== epoch || config()?.channel !== cfg.channel) return;
             source.disabled = true;
             try {
-                if (!await authorize({...cfg,source:source.value})) return;
+                if (!await authorize({...config(),source:source.value})) return;
                 if (identity !== key() || start !== epoch || config()?.channel !== cfg.channel) return;
                 localStorage.setItem(localKey(identity),JSON.stringify({...config(),source:source.value}));
                 changed();
@@ -521,13 +552,15 @@ export function createHosting({ context, storage, active, prepare, phone, busy }
                 try { url = new URL(address.value.trim()); } catch { throw Error('请填写有效的 HTTPS 服务地址'); }
                 const token = field('token').value.trim();
                 const ids = Array.from(field('targets').querySelectorAll('input:checked'), el => el.value);
-                const interval = Number(field('interval').value), limit = Number(field('limit').value);
+                let interval = Number(intervalField.value);
+                if (timing.value === 'random' && (!Number.isInteger(interval) || interval < 1 || interval > 1440)) interval = 30;
+                const limit = Number(field('limit').value);
                 if (url.protocol !== 'https:' || url.href !== url.origin + '/') throw Error('请填写 HTTPS 根地址，不含路径或参数');
                 if (token.length < 32) throw Error('ACCESS_TOKEN 至少需要 32 位');
                 if (!Number.isInteger(interval) || interval < 1 || interval > 1440) throw Error('请求间隔须为 1～1440 分钟的整数');
                 if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('每日请求上限须为 1～100 的整数');
                 if (!ids.length) throw Error('请至少勾选一个微信窗口');
-                const entry = { source:source.value, url: url.origin, token, ids, interval, limit, channel: crypto.randomUUID() };
+                const entry = { timing:timing.value, source:source.value, url: url.origin, token, ids, interval, limit, channel: crypto.randomUUID() };
                 const shared = sharedConnection(null);
                 if (shared?.url && shared.token && token === shared.token && url.origin !== new URL(shared.url).origin) {
                     throw Error('服务地址已变更，请重新填写对应的 ACCESS_TOKEN');

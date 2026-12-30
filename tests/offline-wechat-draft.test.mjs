@@ -33,12 +33,18 @@ test('offline credentials survive reload before activation, stay masked and isol
     }
     const first = await reload();
     assert.equal(first.source.value,'phone');
+    assert.equal(first.timing.value,'fixed');
+    first.timing.value='random';
+    await first.timing.onchange();
+    assert.equal(first['interval-row'].hidden,true);
     first.url.value = 'https://example.test';
     first.url.oninput();
     first.generate.onclick();
     first.reveal.onclick();
     assert.equal(first.token.type,'text');
     const second = await reload();
+    assert.equal(second.timing.value,'random');
+    assert.equal(second.interval.disabled,true);
     assert.equal(second.token.type,'password');
     assert.equal(second.token.value.length,32);
     assert.equal(second.token.value,first.token.value);
@@ -47,6 +53,7 @@ test('offline credentials survive reload before activation, stay masked and isol
     second.token.oninput();
     chatId = 'b';
     const other = await reload();
+    assert.equal(other.timing.value,'fixed');
     assert.equal(other.token.value,'pasted');
     assert.equal(other.url.value,first.url.value);
     assert.equal(other.lamp['data-enabled'],'false');
@@ -61,7 +68,7 @@ test('offline credentials survive reload before activation, stay masked and isol
     saved.delete('yzp.offline.connection');
     saved.set(draft.replace('.draft.', '.'), JSON.stringify({channel, url:'https://cloud.test',
         token:'x'.repeat(32),interval:5,limit:3,ids:['Orion']}));
-    t.mock.method(globalThis, 'fetch', async () => Response.json({ok:true,phoneApi:true}));
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ok:true,phoneApi:true,randomTiming:true}));
     const enabled = await reload();
     assert.equal(enabled.source.value,'cloud');
     assert.equal(enabled.panel.open,true);
@@ -84,10 +91,14 @@ test('offline credentials survive reload before activation, stay masked and isol
     assert.equal(enabled.host.config().source,'phone');
     assert.doesNotMatch(fetch.mock.calls[0].arguments[1].body,/test-key/);
     assert.doesNotMatch(JSON.stringify([...saved.values()]),/test-key/);
+    enabled.timing.value='random';
+    await enabled.timing.onchange();
+    assert.equal(enabled.host.config().timing,'random');
     assert.equal(await enabled.host.stop(),true);
     const stopped = await reload();
     assert.equal(stopped.token.value,'x'.repeat(32));
     assert.equal(stopped.url.value,'https://cloud.test');
+    assert.equal(stopped.timing.value,'random');
     assert.equal(stopped.interval.value,5);
     assert.equal(stopped.limit.value,3);
     assert.deepEqual(JSON.parse(saved.get(draft)).ids,['Orion']);
