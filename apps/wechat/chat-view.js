@@ -382,6 +382,23 @@ export class ChatView {
         return val === undefined || val === null || val === '' || val === true || val === 'true' || val === 1;
     }
 
+    _usesWechatStoryClock() {
+        const storage = window.VirtualPhone?.storage;
+        const enabled = key => [true, 'true', 1].includes(storage?.get?.(key));
+        return enabled('wechat_online_only_mode') && !enabled('wechat_online_mode') && !this._shouldUseRealTimeForOnlineChat();
+    }
+
+    _wechatStoryClock(chatId) {
+        const manager = window.VirtualPhone?.timeManager;
+        const current = manager?.getCurrentStoryTime?.();
+        const rows = this.app?.wechatData?.getMessages?.(chatId) || [];
+        const last = rows.findLast(m => m?.date && m.time && !m.isTimeMarker && m.type !== 'time_marker');
+        const stamp = m => Number(m?.timestamp) || (m && manager?.parseTimeToTimestamp?.(m)) || 0;
+        const source = last && (!current?.date || stamp(last) > stamp(current)) ? last : current;
+        if (!source?.date || !source.time) return {};
+        return { date: source.date, time: source.time, weekday: source.weekday, timestamp: stamp(source) || undefined };
+    }
+
     _buildWechatRealTimeFields(timestamp = Date.now()) {
         const info = this._formatRealDateTime(timestamp);
         return {
@@ -2478,7 +2495,8 @@ export class ChatView {
         let cursor = this._aiReplyTimeCursor || timeManager.getCurrentStoryTime();
         if (!cursor?.time || !cursor?.date) return;
         // Respect a newer global time if another window advanced it during this batch.
-        const current = timeManager.getCurrentStoryTime();
+        const current = this._usesWechatStoryClock() && options.chatId
+            ? this._wechatStoryClock(options.chatId) : timeManager.getCurrentStoryTime();
         let cursorTimestamp = Number(this._aiReplyTimestampCursor || cursor.timestamp || timeManager.parseTimeToTimestamp(cursor));
         if (Number(current?.timestamp) > cursorTimestamp) {
             cursor = current;
@@ -2741,9 +2759,10 @@ renderChatRoom(chat) {
                 const currentBatchId = String(msg?.replyBatchId || '').trim();
                 const prevBatchId = String(prevMsg?.replyBatchId || '').trim();
                 const isFirstAiReplyMessage = !!currentBatchId && currentBatchId !== prevBatchId;
+                const offlineBatch = isFirstAiReplyMessage && currentBatchId.startsWith('cloud_');
                 const aiFirstGapMs = (msgTimestamp && prevTimestamp) ? (msgTimestamp - prevTimestamp) : 0;
                 const shouldShowAiFirstDivider = isFirstAiReplyMessage && (
-                    msg?.forceTimeDivider === true || aiFirstGapMs >= 60 * 1000
+                    offlineBatch || msg?.forceTimeDivider === true || aiFirstGapMs >= 60 * 1000
                 );
 
                 // 🔥 日期变化时强制显示日期分隔符（线下转线上跨天场景）
@@ -7624,6 +7643,110 @@ renderChatRoom(chat) {
         };
     }
 
+    // 线上回复与离线回执共用窗口内的发言人、时间和引用解析。
+    _parseWechatWindowLines(blockContent, defaultSender, wangxiangTaskTokens = { tokenMap: new Map() }) {
+        const weiboTokenResult = this._extractWeiboNewsTokens(blockContent);
+        blockContent = weiboTokenResult.text;
+
+        const lines = blockContent.split('\n').map(l => l.trim()).filter(l => l);
+        const extractedMsgs = [];
+        let pendingSender = '';
+        let deferredQuote = null; // { sender: string, quote: {sender, content} }
+        const consumeDeferredQuote = (sender, quote) => {
+            if (quote || !deferredQuote) return quote;
+            const senderName = String(sender || '').trim();
+            const targetSender = String(deferredQuote.sender || '').trim();
+            const matched = !targetSender || senderName === targetSender;
+            const nextQuote = matched ? deferredQuote.quote : null;
+            deferredQuote = null; // 仅作用于下一条有效消息
+            return nextQuote || quote;
+        };
+
+        lines.forEach(line => {
+            if (this._isStandaloneWechatTimeLine(line)) {
+                pendingSender = '';
+                return;
+            }
+            line = this._stripLeadingWechatTimePrefix(line);
+            if (!line) return;
+            const senderOnlyMatch = /^([^:：]+)[：:]\s*$/.exec(line);
+            if (senderOnlyMatch) {
+                pendingSender = senderOnlyMatch[1].trim();
+                return;
+            }
+
+            const wangxiangTaskSpecial = wangxiangTaskTokens.tokenMap.get(line);
+            if (wangxiangTaskSpecial) {
+                extractedMsgs.push({
+                    sender: wangxiangTaskSpecial.sender || pendingSender || defaultSender,
+                    content: wangxiangTaskSpecial.content,
+                    specialMessage: wangxiangTaskSpecial
+                });
+                pendingSender = '';
+                return;
+            }
+
+            const weiboSpecial = weiboTokenResult.tokenMap.get(line);
+            if (weiboSpecial) {
+                extractedMsgs.push({
+                    sender: pendingSender || defaultSender,
+                    content: weiboSpecial.content || '[微博分享]',
+                    specialMessage: weiboSpecial
+                });
+                pendingSender = '';
+                return;
+            }
+
+            const quoteResult = this._extractLeadingQuote(line);
+            let quote = quoteResult.quote;
+            line = quoteResult.rest;
+            if (quote && !line) {
+                deferredQuote = { sender: '', quote };
+                pendingSender = '';
+                return;
+            }
+
+            const timedLine = this._parseTimedWechatSenderLine(line);
+            if (timedLine) {
+                quote = consumeDeferredQuote(timedLine.sender, quote);
+                extractedMsgs.push({ time: timedLine.time, sender: timedLine.sender, content: timedLine.content, quote });
+                pendingSender = '';
+                return;
+            }
+
+            // 🔥 格式2: 发送者: 「引用 xxx: 内容」回复 （引用在消息内容中）
+            const innerQuoteMatch = line.match(/^([^\[\]【】\r\n:：]{1,20})[:：]\s*(.+)$/);
+            if (innerQuoteMatch) {
+                const sender = innerQuoteMatch[1].trim();
+                const contentWithMaybeQuote = innerQuoteMatch[2].trim();
+                const innerQuoteResult = this._extractLeadingQuote(contentWithMaybeQuote);
+                if (innerQuoteResult.quote) quote = innerQuoteResult.quote;
+                const content = innerQuoteResult.rest;
+                if (quote && !content) {
+                    deferredQuote = { sender, quote };
+                    pendingSender = '';
+                    return;
+                }
+                quote = consumeDeferredQuote(sender, quote);
+                extractedMsgs.push({ sender, content, quote });
+                return; // 已处理，跳过后续匹配
+            }
+
+            const simpleMsgMatch = /^([^:：]+)[：:]\s*(.+)$/.exec(line);
+
+            if (simpleMsgMatch && simpleMsgMatch[1].length < 20) {
+                quote = consumeDeferredQuote(simpleMsgMatch[1].trim(), quote);
+                extractedMsgs.push({ sender: simpleMsgMatch[1].trim(), content: simpleMsgMatch[2].trim(), quote });
+            } else if (line) {
+                const fallbackSender = defaultSender;
+                quote = consumeDeferredQuote(fallbackSender, quote);
+                extractedMsgs.push({ sender: defaultSender, content: line, quote });
+            }
+            pendingSender = '';
+        });
+        return extractedMsgs;
+    }
+
     // 🔥 解析AI返回的特殊消息格式（转账/红包/定位/微博新闻/来电）
     parseSpecialMessage(content) {
         const groupInvitation = parseWechatOnlineGroupInvitation(content);
@@ -9544,6 +9667,54 @@ renderChatRoom(chat) {
         }
     }
 
+    _bindChatActionButton(button, input) {
+        if (!button) return;
+        // 局部更新会复用按钮，重复绑定时替换原处理器，避免同一次点击开关两次。
+        const preventBlur = event => event.preventDefault();
+        button.onmousedown = button.ontouchstart = preventBlur;
+        button.onclick = button.ontouchend = event => {
+            event.preventDefault();
+            const now = Date.now();
+            if (event.type === 'click' && now < (button._ignoreMouseUntil || 0)) return;
+            if (event.type === 'touchend') button._ignoreMouseUntil = now + 300;
+            const mode = button.dataset.mode;
+            const empty = !String(input?.value || '').trim();
+            if (empty && mode !== 'send' && mode !== 'stop') {
+                const area = button.closest('.chat-input-area');
+                this._setMorePanelVisible(!area?.querySelector('.more-panel'));
+                return;
+            }
+            if (now < (button._sendUntil || 0) || now < Number(this._suppressEmptySendUntil || 0)) return;
+            button._sendUntil = now + 300;
+            if (empty && mode === 'send') this.resetTransientInputPanels();
+            this.handleSendClick(input);
+        };
+    }
+
+    _setMorePanelVisible(open) {
+        const root = this.getCurrentWechatRoot();
+        const messages = root?.querySelector('#chat-messages');
+        const area = root?.querySelector('.chat-input-area');
+        if (!messages || !area) return;
+        this.showMore = !!area.querySelector('.more-panel');
+        const top = messages.scrollTop;
+        const atEnd = messages.scrollHeight - messages.clientHeight - top <= 1;
+        this._collapseTransientInputPanels({ render: false });
+        area.classList.remove('has-quick-replies');
+        if (open) {
+            this.showMore = true;
+            area.insertAdjacentHTML('afterbegin', this.renderMorePanel());
+            this._bindMoreItems(area);
+        }
+        messages.scrollTop = atEnd ? messages.scrollHeight : top;
+    }
+
+    _bindMoreItems(root) {
+        root.querySelectorAll('.more-item').forEach(item => {
+            item.onclick = () => this.handleMoreAction(item.dataset.action);
+        });
+    }
+
     async getSnapshotChatRoot() {
         return this.getCurrentWechatRoot();
     }
@@ -9554,11 +9725,8 @@ renderChatRoom(chat) {
         const actionLabel = longCapture ? '长截图' : '截图';
         
         try {
-            this.showMore = false;
-            this.showEmoji = false;
-            this.app.render(); 
-
-            await new Promise(resolve => setTimeout(resolve, 250));
+            // Keep the existing message nodes and history window while hiding the controls.
+            this._setMorePanelVisible(false);
 
             this.app.phoneShell.showNotification(actionLabel, longCapture ? '正在生成长图(可能需要几秒)...' : '正在生成截图...', '📸');
             
@@ -9872,7 +10040,7 @@ renderChatRoom(chat) {
                 // 滚动消息到底部
                 setTimeout(() => {
                     const messagesDiv = document.getElementById('chat-messages');
-                    if (messagesDiv) {
+                    if (messagesDiv && !this.showMore && document.activeElement === input) {
                         messagesDiv.scrollTop = messagesDiv.scrollHeight;
                     }
                 }, 300);
@@ -9934,46 +10102,7 @@ renderChatRoom(chat) {
         });
 
         // 发送按钮 - 智能连发 / 中断发送 / 重试
-        // 🔥 终极防抖与多端兼容：彻底解决窄屏失效和连击跳过倒计时问题
-        let isHandlingSend = false;
-        const executeSend = (e) => {
-            if (e) e.preventDefault();
-            if (isHandlingSend) return;
-            if (Date.now() < Number(this._suppressEmptySendUntil || 0)) return;
-            isHandlingSend = true;
-            const currentInput = query('#chat-input') || input;
-            const currentSendBtn = query('#send-btn') || sendBtn;
-            const sendMode = String(currentSendBtn?.dataset.mode || '').trim();
-            if (String(currentInput?.value || '').trim() === '' && sendMode !== 'send' && sendMode !== 'stop') {
-                this.showMore = !this.showMore;
-                this.showEmoji = false;
-                this.showQuickReplies = false;
-                this._setCustomEmojiSelectionMode(false);
-                this.app.render();
-            } else {
-                if (String(currentInput?.value || '').trim() === '' && sendMode === 'send') {
-                    this.showMore = false;
-                    this.showEmoji = false;
-                    this.showQuickReplies = false;
-                    this._setCustomEmojiSelectionMode(false);
-                }
-                this.handleSendClick(currentInput);
-            }
-            // 300毫秒防抖，防止触屏和鼠标事件同时触发导致跳过6秒等待
-            setTimeout(() => { isHandlingSend = false; }, 300);
-        };
-
-        sendBtn?.addEventListener('touchstart', (e) => {
-            e.preventDefault();  // 阻止 blur，保持键盘弹起
-        }, { passive: false });
-
-        sendBtn?.addEventListener('touchend', executeSend);
-
-        sendBtn?.addEventListener('mousedown', (e) => {
-            e.preventDefault();  // 阻止 blur
-        });
-
-        sendBtn?.addEventListener('click', executeSend);
+        this._bindChatActionButton(sendBtn, input);
 
         // Enter键 - 直接调用 handleSendClick
         input?.addEventListener('keypress', (e) => {
@@ -10091,12 +10220,7 @@ renderChatRoom(chat) {
         }
 
         // 更多功能
-        queryAll('.more-item').forEach(item => {
-            item.addEventListener('click', () => {
-                const action = item.dataset.action;
-                this.handleMoreAction(action);
-            });
-        });
+        this._bindMoreItems(currentView);
 
         // 🔥 点击消息区域空白处，收起功能面板和表情面板
         const messagesDiv = query('#chat-messages');
@@ -10625,7 +10749,8 @@ renderChatRoom(chat) {
             // 有文字：发送到屏幕，清空输入框，开始6秒倒计时
             const timeFields = this._shouldUseRealTimeForOnlineChat()
                 ? this._buildWechatRealTimeFields()
-                : {};
+                : (this._usesWechatStoryClock()
+                    ? this._wechatStoryClock(this.app.currentChat.id) : {});
             this.app.wechatData.addMessage(this.app.currentChat.id, {
                 from: 'me', content: text, type: 'text', avatar: this.app.wechatData.getUserInfo().avatar,
                 quote: this.activeQuote,  // 🔥 携带引用信息
@@ -11110,105 +11235,8 @@ renderChatRoom(chat) {
                             const blockDeclaredGroup = /(^|\n)\s*type[：:]\s*group\s*(?=\n|$)/i.test(blockContent);
                             blockContent = blockContent.replace(/^type[：:]\s*\S+\s*$/gmi, '');
                             blockContent = blockContent.replace(/^date[：:]\s*.+$/gmi, '');
-                            const weiboTokenResult = this._extractWeiboNewsTokens(blockContent);
-                            blockContent = weiboTokenResult.text;
-
-                            const lines = blockContent.split('\n').map(l => l.trim()).filter(l => l);
-                            const extractedMsgs = [];
-                            let pendingSender = '';
-                            let deferredQuote = null; // { sender: string, quote: {sender, content} }
-                            const consumeDeferredQuote = (sender, quote) => {
-                                if (quote || !deferredQuote) return quote;
-                                const senderName = String(sender || '').trim();
-                                const targetSender = String(deferredQuote.sender || '').trim();
-                                const matched = !targetSender || senderName === targetSender;
-                                const nextQuote = matched ? deferredQuote.quote : null;
-                                deferredQuote = null; // 仅作用于下一条有效消息
-                                return nextQuote || quote;
-                            };
-
-                            lines.forEach(line => {
-                                if (this._isStandaloneWechatTimeLine(line)) {
-                                    pendingSender = '';
-                                    return;
-                                }
-                                line = this._stripLeadingWechatTimePrefix(line);
-                                if (!line) return;
-                                const senderOnlyMatch = /^([^:：]+)[：:]\s*$/.exec(line);
-                                if (senderOnlyMatch) {
-                                    pendingSender = senderOnlyMatch[1].trim();
-                                    return;
-                                }
-
-                                const wangxiangTaskSpecial = wangxiangTaskTokens.tokenMap.get(line);
-                                if (wangxiangTaskSpecial) {
-                                    extractedMsgs.push({
-                                        sender: wangxiangTaskSpecial.sender || pendingSender || (isTargetCurrentChat ? (context.name2 || targetName) : targetName),
-                                        content: wangxiangTaskSpecial.content,
-                                        specialMessage: wangxiangTaskSpecial
-                                    });
-                                    pendingSender = '';
-                                    return;
-                                }
-
-                                const weiboSpecial = weiboTokenResult.tokenMap.get(line);
-                                if (weiboSpecial) {
-                                    extractedMsgs.push({
-                                        sender: pendingSender || (isTargetCurrentChat ? (context.name2 || targetName) : targetName),
-                                        content: weiboSpecial.content || '[微博分享]',
-                                        specialMessage: weiboSpecial
-                                    });
-                                    pendingSender = '';
-                                    return;
-                                }
-
-                                const quoteResult = this._extractLeadingQuote(line);
-                                let quote = quoteResult.quote;
-                                line = quoteResult.rest;
-                                if (quote && !line) {
-                                    deferredQuote = { sender: '', quote };
-                                    pendingSender = '';
-                                    return;
-                                }
-
-                                const timedLine = this._parseTimedWechatSenderLine(line);
-                                if (timedLine) {
-                                    quote = consumeDeferredQuote(timedLine.sender, quote);
-                                    extractedMsgs.push({ time: timedLine.time, sender: timedLine.sender, content: timedLine.content, quote });
-                                    pendingSender = '';
-                                    return;
-                                }
-
-                                // 🔥 格式2: 发送者: 「引用 xxx: 内容」回复 （引用在消息内容中）
-                                const innerQuoteMatch = line.match(/^([^\[\]【】\r\n:：]{1,20})[:：]\s*(.+)$/);
-                                if (innerQuoteMatch) {
-                                    const sender = innerQuoteMatch[1].trim();
-                                    const contentWithMaybeQuote = innerQuoteMatch[2].trim();
-                                    const innerQuoteResult = this._extractLeadingQuote(contentWithMaybeQuote);
-                                    if (innerQuoteResult.quote) quote = innerQuoteResult.quote;
-                                    const content = innerQuoteResult.rest;
-                                    if (quote && !content) {
-                                        deferredQuote = { sender, quote };
-                                        pendingSender = '';
-                                        return;
-                                    }
-                                    quote = consumeDeferredQuote(sender, quote);
-                                    extractedMsgs.push({ sender, content, quote });
-                                    return; // 已处理，跳过后续匹配
-                                }
-
-                                const simpleMsgMatch = /^([^:：]+)[：:]\s*(.+)$/.exec(line);
-
-                                if (simpleMsgMatch && simpleMsgMatch[1].length < 20) {
-                                    quote = consumeDeferredQuote(simpleMsgMatch[1].trim(), quote);
-                                    extractedMsgs.push({ sender: simpleMsgMatch[1].trim(), content: simpleMsgMatch[2].trim(), quote });
-                                } else if (line) {
-                                    const fallbackSender = isTargetCurrentChat ? (context.name2 || targetName) : targetName;
-                                    quote = consumeDeferredQuote(fallbackSender, quote);
-                                    extractedMsgs.push({ sender: isTargetCurrentChat ? (context.name2 || targetName) : targetName, content: line, quote });
-                                }
-                                pendingSender = '';
-                            });
+                            const extractedMsgs = this._parseWechatWindowLines(blockContent,
+                                isTargetCurrentChat ? (context.name2 || targetName) : targetName, wangxiangTaskTokens);
 
                             // 分流：是当前窗口，还是后台窗口？
                             // 仅允许归一化后精确匹配，避免“群名包含好友名”导致串窗
@@ -11537,7 +11565,7 @@ renderChatRoom(chat) {
                         }
 
                         this._applyAiReplyTimeline(m, normalizedTextContent, {
-                            isFirstInReplyBatch: bgIndex === 0,
+                            chatId: bgChat.id, isFirstInReplyBatch: bgIndex === 0,
                             extraGapMinutes: consumeProactiveStoryGapMinutes(),
                             baseTimestamp: options?.proactiveMeta?.now || Date.now()
                         });
@@ -11689,7 +11717,7 @@ renderChatRoom(chat) {
                     }
 
                     this._applyAiReplyTimeline(msg, normalizedTextContent, {
-                        isFirstInReplyBatch: msgIndex === 0,
+                        chatId: savedChatId, isFirstInReplyBatch: msgIndex === 0,
                         extraGapMinutes: consumeProactiveStoryGapMinutes(),
                         baseTimestamp: options?.proactiveMeta?.now || Date.now()
                     });
@@ -12536,7 +12564,9 @@ renderChatRoom(chat) {
             });
         }
 
+        const beforeBooks = options.offlineSnapshot ? new Set(messages) : null;
         await window.VirtualPhone?.worldbookManager?.appendWorldbookMessages?.(messages, 'wechat');
+        const offlineBooks = beforeBooks && messages.filter(m => !beforeBooks.has(m));
 
         // ========================================
         // 5️⃣ 跨聊天上下文关联 (群聊带私聊 / 私聊带群聊)
@@ -12833,7 +12863,7 @@ renderChatRoom(chat) {
         const timeManager = window.VirtualPhone?.timeManager;
         const realTimeInfo = this._formatRealDateTime(proactiveMeta.now || Date.now());
         const useRealTimeForOnlineChat = this._shouldUseRealTimeForOnlineChat(options);
-        const storyTimeInfo = timeManager?.getCurrentStoryTime?.();
+        const storyTimeInfo = this._usesWechatStoryClock() ? this._wechatStoryClock(targetChat.id) : timeManager?.getCurrentStoryTime?.();
         const currentTime = useRealTimeForOnlineChat
             ? realTimeInfo.time
             : (storyTimeInfo?.time || '21:30');
@@ -13205,6 +13235,36 @@ renderChatRoom(chat) {
             }
         }
 
+        if (options.offlineSnapshot) {
+            const slots = Array.from({ length: 11 }, () => []);
+            const names = ['SYSTEM (🧩微信破限词)', 'SYSTEM (角色卡)', 'SYSTEM (用户Persona)', 'SYSTEM (联系人设定)'];
+            for (const m of messages) {
+                if (typeof m.content !== 'string' || !m.content.trim()) continue;
+                if (m.name === 'SYSTEM (分界线)') continue;
+                let slot = names.indexOf(m.name);
+                if (offlineBooks.includes(m)) slot = 5;
+                else if (m.name === 'SYSTEM (群成员设定)') slot = 3;
+                else if (m.name === 'SYSTEM (用户身份别名)') slot = 2;
+                else if (m.name === 'SYSTEM (微信记录)') slot = 7;
+                else if (m.name === 'SYSTEM (📱手机聊天)') slot = 8;
+                else if (m.name === 'SYSTEM (👥群聊模式)') slot = 9;
+                else if (slot < 0) slot = m.role === 'system' ? 10 : 6;
+                slots[slot].push(slot === 7 ? m.content.replace(/^⏰ 当前时间：.*$/gm, '') : m.content);
+            }
+            const values = {
+                ...overrideReplacements,
+                commonGroupNames: commonGroupNamesForSingleChat.join('、') || '无',
+                commonGroupList: commonGroupListForSingleChat || '无',
+                wechatContacts: this._formatWechatContactListForPrompt(this.app.wechatData.getContacts() || [])
+            };
+            for (const index of [0, 8, 9, 10]) {
+                slots[index] = slots[index].map(text => text.replace(/\{\{(\w+)\}\}/g, (match, key) =>
+                    Object.hasOwn(values, key) ? values[key] : match));
+            }
+            const members = isGroupChat && targetChat.members?.length ? targetChat.members : groupMembersArray;
+            const senders = isGroupChat ? members.map(id => this.app.wechatData.getContact?.(id)?.name || id) : [targetChat.name];
+            return { slots, userName, senders: [...new Set(senders)], historyLimit: wechatLimit };
+        }
         // ========================================
         // 7️⃣ 末尾追加模式强化提示
         // ========================================

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const source = fs
-    .readFileSync(new URL('../config/api-manager.js', import.meta.url), 'utf8')
+    .readFileSync(new URL('../config/api-manager.js', import.meta.url), 'utf8').replace('./completion-client.js', new URL('../config/completion-client.js', import.meta.url).href)
     .replace(
         "import { getMemoryTagFilterInfo } from './tag-filter.js';",
         'const getMemoryTagFilterInfo = () => ({ hasYuzukiMemory: false, hasGaigai: false });'

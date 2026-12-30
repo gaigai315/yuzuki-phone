@@ -108,3 +108,29 @@ test('actual phone messages retain seconds and cannot pull midnight back to yest
     tm.clearCache();
     assert.equal(tm.getCurrentStoryTime().timestamp, base.timestamp + 60000);
 });
+
+test('offline story clock follows the target chat and respects newer story time', () => {
+    const {view,tm,base}=setup();
+    const later=tm.parseStatusbar('2025年01月02日 09:00');
+    view.app={wechatData:{getMessages:id=>id==='a'?[later]:[]}};
+    window.VirtualPhone.storage={get:key=>key==='wechat_online_only_mode'};
+    assert.equal(view._wechatStoryClock('a').timestamp,later.timestamp);
+    assert.equal(view._wechatStoryClock('b').timestamp,base.timestamp);
+    const reply={};
+    view._applyAiReplyTimeline(reply,'hello',{chatId:'a'});
+    assert.equal(reply.timestamp,later.timestamp+10000);
+    assert.equal(view._wechatStoryClock('a').timestamp,reply.timestamp);
+});
+
+test('offline divider groups bubbles by request using the ordinary chat clock',()=>{
+    const {view,base}=setup();
+    view._isRedundantPrivateGroupJoinNotice=()=>false;
+    view.renderMessage=()=>'<bubble>';
+    view.scheduleInlineStickerHydration=()=>{};
+    const row=(batch,minute)=>({...base,replyBatchId:'cloud_'+batch,realTimestamp:new Date(2026,11,30,7,minute).getTime()});
+    const html=view.renderMessagesWithDateDividers([row('a',37),row('a',37),row('b',42)],{});
+    assert.equal(html.match(/message-time-divider/g)?.length,2);
+    assert.doesNotMatch(html,/离线留言|现实 |07:37|07:42/);
+    assert.equal(html.match(/14:00/g)?.length,2);
+    assert.equal(html.match(/<bubble>/g)?.length,3);
+});

@@ -1,6 +1,74 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ChatView } from '../apps/wechat/chat-view.js';
+import { buildSnapshot, sessionKey, createHosting, deliver } from '../config/offline-wechat.js';
+
+test('offline snapshots use the selected chat, approved memory and ordered prompt slots', async t => {
+    const { view, context } = fixture(t, 'rules');
+    view._getOnlineOverridePrompt = () => 'first';
+    view.app.wechatData.getMessages = () => [{from: 'me', type:'text', content: 'hello'}];
+    window.VirtualPhone.apiManager = { _createPhoneRequestSignal: appName => ({ appName }) };
+    window.VirtualPhone.worldbookManager = { appendWorldbookMessages: list => list.push({role:'system', content:'book'}) };
+    const memory = { Storage: { getCurrentSessionId: () => 'a' }, getPhoneContext: ({permissions}) => {
+        assert.equal(permissions.appName, 'wechat');
+        return { summary: ['summary'], tables: [], prompts: [] };
+    }};
+    const [target] = await buildSnapshot({...view.app, chatView:view}, context, ['chat'], window.VirtualPhone, memory, () => {});
+    assert.equal(target.slots[0][0], 'first');
+    assert.equal(target.slots[4][0], 'summary');
+    assert.equal(target.slots[5][0], 'book');
+    assert.match(target.slots[7].join(''), /hello/);
+    assert.deepEqual(target.slots.slice(8,10), [['rules'], []]);
+});
+
+test('empty saved chats keep the same hosting identity before and after the first story message',()=>{
+    const empty={chatId:'story',characterId:0,chatMetadata:{},chat:[]};
+    assert.ok(sessionKey(empty));
+    assert.equal(sessionKey({...empty,chatId:null,getCurrentChatId:()=> 'story'}),sessionKey(empty));
+    assert.equal(sessionKey(empty),sessionKey({...empty,chat:[{mes:'first'}]}));
+    assert.equal(sessionKey(empty),sessionKey({...empty,chatId:null,chatMetadata:{file_name:'story'}}));
+    assert.ok(sessionKey({...empty,characterId:null,groupId:'group'}));
+    for(const change of [{chatId:''},{chatId:'default'},{characterId:null},{characterId:-1},{name2:'SillyTavern System'}]){
+        assert.equal(sessionKey({...empty,...change}),'');
+    }
+});
+
+test('lobby never contacts cloud and switching away during enter prevents delivery', async t => {
+    const ctx = {chatId:'a',characterId:0,chatMetadata:{},chat:[{}],name2:'Alice'};
+    let current = {...ctx,name2:'SillyTavern System'};
+    assert.equal(sessionKey(current), '');
+    assert.notEqual(sessionKey(ctx), sessionKey({...ctx,chatId:'b'}));
+    let calls = 0;
+    const prevWindow = globalThis.window;
+    globalThis.window = {};
+    t.after(() => { globalThis.window = prevWindow; });
+    const old = globalThis.localStorage;
+    t.after(() => { if (old) globalThis.localStorage = old; else delete globalThis.localStorage; });
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,writable:true,value:{getItem:()=>JSON.stringify({channel:'a'})}});
+    t.mock.method(globalThis,'fetch',async () => {
+        calls++; current = {};
+        return {ok:true,json:async()=>({items:[{}]})};
+    });
+    const host = createHosting({context:()=>current,active:()=>true,storage:{get:()=> 'a'},prepare:()=>assert.fail()});
+    await host.sync();
+    assert.equal(calls,0);
+    current = ctx;
+    await host.sync();
+    assert.equal(calls,1);
+});
+
+test('delivery is idempotent and rejects stale floors, unauthorized senders and financial tags', () => {
+    const chat = {id:'a',name:'Alice'}, list = [];
+    const app = {wechatData:{getChat:()=>chat,getMessages:()=>list,getContactByName:()=>null,addMessage:(_,m)=>list.push(m)},
+        chatView:{_isBlockedSingleChat:()=>false,_shouldUseRealTimeForOnlineChat:()=>false,_wechatStoryClock:()=>({time:'09:00',timestamp:500})}};
+    const item = {chat:'a',anchor:'x',sender:'Alice',text:'hello',at:1000,id:crypto.randomUUID()};
+    const items = [{...item,sender:'other'},{...item,anchor:'y'},{...item,text:'[转账]'},item,item];
+    assert.equal(deliver(app,{chat:[{},{}]},[{...chat,senders:['Alice']}],items,'x'),1);
+    assert.equal(list[0].timestamp,500);
+    assert.equal(list[0].realTimestamp,1000);
+    assert.equal(list[0].tavernMessageIndex,1);
+    assert.equal(chat.unread,1);
+});
 
 function fixture(t, defaultPrompt = '视频默认规则 {{user}} {{char}}') {
     const context = { name1: 'yuzuki', name2: 'Orion', chat: [] };

@@ -5158,6 +5158,7 @@ parseAIResponse(text) {
         this.getMessages(chatId);
         const deletedMessages = Array.isArray(this.data.messages[chatId]) ? [...this.data.messages[chatId]] : [];
         this.data.chats = this.data.chats.filter(c => c.id !== chatId);
+        globalThis.window?.VirtualPhone?.offlineWechat?.pruneTargets?.(this.data.chats, this);
         delete this.data.messages[chatId];
         if (this.data.walletByChat) delete this.data.walletByChat[chatId];
         if (this.data.walletAssetsByChat) delete this.data.walletAssetsByChat[chatId];

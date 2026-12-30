@@ -6,15 +6,15 @@ const updateLog = JSON.parse(fs.readFileSync(new URL('../update-log.json', impor
 const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 const indexSource = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
 
-test('version 1.7.3 includes the approved group packet and Honey layout announcements', () => {
-    assert.equal(manifest.version, '1.7.3');
-    assert.ok(indexSource.includes("const ST_PHONE_VERSION = '1.7.3';"));
-    assert.deepEqual(Object.keys(updateLog.versions), ['1.7.3']);
-    const current = updateLog.versions['1.7.3'];
-    assert.equal(current.date, '2026-12-11');
+test('version 1.7.4 includes offline hosting and lobby removal', () => {
+    assert.equal(manifest.version, '1.7.4');
+    assert.ok(indexSource.includes("const ST_PHONE_VERSION = '1.7.4';"));
+    assert.deepEqual(Object.keys(updateLog.versions), ['1.7.4']);
+    const current = updateLog.versions['1.7.4'];
+    assert.equal(current.date, '2026-12-30');
     assert.equal(current.items.length, 2);
-    assert.match(current.items[0], /酒馆正文.*红包.*微信群聊/);
-    assert.match(current.items[1], /蜜语.*布局/);
+    assert.match(current.items[0], /现实模式.*原线上模式.*离线托管.*关闭酒馆.*微信.*对应会话/);
+    assert.match(current.items[1], /移除.*旧版大厅/);
     assert.match(indexSource, /if \(!notes\?\.items\?\.length\) return false;/);
 });
 

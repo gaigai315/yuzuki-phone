@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHosting} from '../config/offline-wechat.js';
+
+test('offline credentials survive reload before activation, stay masked and isolated', async t => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const saved = new Map();
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+        getItem:k=>saved.get(k), setItem:(k,v)=>saved.set(k,v), removeItem:k=>saved.delete(k)
+    }});
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis,'localStorage',previous);
+        else delete globalThis.localStorage;
+    });
+    let chatId = 'a';
+    let channel;
+    const chats = [{id:'Orion',name:'Orion'}];
+    const previousDocument = globalThis.document;
+    globalThis.document = {createElement:()=>({append(...args){this.input=args[0]}}),createTextNode:s=>s};
+    t.after(()=>{globalThis.document=previousDocument});
+    async function reload() {
+        const fields = {targets:{rows:[],replaceChildren(){this.rows=[]},append(row){this.rows.push(row)}}};
+        const panel = {dataset:{},querySelector(selector) {
+            const name = selector.slice(11,-1);
+            return fields[name] ??= {value:'',querySelector:()=>({}),setAttribute(k,v){this[k]=v;}};
+        }};
+        const host = createHosting({phone:()=>({apiManager:{getOfflineWechatApi:()=>({key:'test-key'})}}),prepare:async()=>({wechatData:{getChatList:()=>chats},chatView:{_isBlockedSingleChat:()=>false}}),context:()=>({chatId,characterId:0,chatMetadata:{},chat:[{}]}),storage:{get:()=>channel,remove:()=>{channel=null;}}});
+        await host.bind({querySelector:()=>panel});
+        assert.equal(fields.lamp['data-enabled'],String(!!channel && !!chats.length));
+        fields.panel = panel;
+        fields.host = host;
+        return fields;
+    }
+    const first = await reload();
+    assert.equal(first.source.value,'phone');
+    first.url.value = 'https://example.test';
+    first.url.oninput();
+    first.generate.onclick();
+    first.reveal.onclick();
+    assert.equal(first.token.type,'text');
+    const second = await reload();
+    assert.equal(second.token.type,'password');
+    assert.equal(second.token.value.length,32);
+    assert.equal(second.token.value,first.token.value);
+    assert.equal(second.url.value,first.url.value);
+    second.token.value = 'pasted';
+    second.token.oninput();
+    chatId = 'b';
+    const other = await reload();
+    assert.equal(other.token.value,'pasted');
+    assert.equal(other.url.value,first.url.value);
+    assert.equal(other.lamp['data-enabled'],'false');
+    other.interval.value=17;
+    other.interval.oninput();
+    chatId = 'a';
+    assert.equal((await reload()).token.value,'pasted');
+    channel = 'existing';
+    const draft = [...saved.keys()].find(k=>k.startsWith('yzp.offline.draft.'));
+    assert.equal(JSON.parse(saved.get(draft)).interval,'30');
+    assert.equal(JSON.parse(saved.get(draft)).token,undefined);
+    saved.delete('yzp.offline.connection');
+    saved.set(draft.replace('.draft.', '.'), JSON.stringify({channel, url:'https://cloud.test',
+        token:'x'.repeat(32),interval:5,limit:3,ids:['Orion']}));
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ok:true,phoneApi:true}));
+    const enabled = await reload();
+    assert.equal(enabled.source.value,'cloud');
+    assert.equal(enabled.panel.open,true);
+    assert.equal(enabled.form.hidden,false);
+    assert.equal(enabled.url.value,'https://cloud.test');
+    assert.equal(enabled.token.type,'password');
+    assert.equal(enabled.targets.rows[0].input.checked,true);
+    assert.equal(enabled.generate.hidden,true);
+    const previousWindow=globalThis.window;
+    t.after(()=>{globalThis.window=previousWindow});
+    t.mock.method(globalThis,'setTimeout',()=>1);
+    globalThis.window={confirm:()=>false};
+    enabled.source.value='phone';
+    await enabled.source.onchange();
+    assert.equal(enabled.source.value,'cloud');
+    assert.equal(fetch.mock.calls.length,0);
+    window.confirm=()=>true;
+    enabled.source.value='phone';
+    await enabled.source.onchange();
+    assert.equal(enabled.host.config().source,'phone');
+    assert.doesNotMatch(fetch.mock.calls[0].arguments[1].body,/test-key/);
+    assert.doesNotMatch(JSON.stringify([...saved.values()]),/test-key/);
+    assert.equal(await enabled.host.stop(),true);
+    const stopped = await reload();
+    assert.equal(stopped.token.value,'x'.repeat(32));
+    assert.equal(stopped.url.value,'https://cloud.test');
+    assert.equal(stopped.interval.value,5);
+    assert.equal(stopped.limit.value,3);
+    assert.deepEqual(JSON.parse(saved.get(draft)).ids,['Orion']);
+    chats.length=0;
+    stopped.host.pruneTargets(chats);
+    assert.deepEqual(JSON.parse(saved.get(draft)).ids,[]);
+    channel='again';
+    saved.set(draft.replace('.draft.', '.'), JSON.stringify({channel,ids:['Orion'],interval:5,limit:3}));
+    const empty=await reload();
+    assert.deepEqual(empty.host.config().ids,[]);
+    assert.equal(empty.lamp['data-enabled'],'false');
+    assert.match(empty.summary.textContent,/暂停/);
+    assert.equal(empty.toggle.disabled,false);
+});
+test('waiting panel retries when an empty character chat becomes available', async t=>{
+    let retry,ctx={};
+    t.mock.method(globalThis,'setTimeout',fn=>{retry=fn});
+    const fields={};
+    const panel={isConnected:true,dataset:{},querySelector:key=>fields[key]??={setAttribute(){},querySelector:()=>({})}};
+    const host=createHosting({context:()=>ctx,storage:{get:()=>null}});
+    await host.bind({querySelector:()=>panel});
+    assert.equal(panel.dataset.bound,'waiting');
+    ctx={chatId:'story',characterId:0,chatMetadata:{},chat:[]};
+    retry();
+    assert.equal(panel.dataset.bound,'1');
+    assert.equal(typeof panel.ontoggle,'function');
+    assert.equal(typeof fields['[data-host-toggle]'].onclick,'function');
+});

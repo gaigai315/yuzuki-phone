@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const source = fs
-    .readFileSync(new URL('../config/api-manager.js', import.meta.url), 'utf8')
+    .readFileSync(new URL('../config/api-manager.js', import.meta.url), 'utf8').replace('./completion-client.js', new URL('../config/completion-client.js', import.meta.url).href)
     .replace(
         "import { getMemoryTagFilterInfo } from './tag-filter.js';",
         'const getMemoryTagFilterInfo = () => ({ hasYuzukiMemory: false, hasGaigai: false });'
@@ -157,4 +157,19 @@ test('Command Code scopes automatic session headers to official chat requests', 
     assert.ok(ids[2]);
     assert.notEqual(ids[0], ids[2]);
     assert.equal(ids[3], undefined);
+});
+
+test('offline API uses the WeChat route, rejects missing or local profiles',()=>{
+    const route={name:'wechat-profile',apiUrl:'https://relay.test/v1',apiKey:'Bearer fake',model:'route'};
+    const cfg={useIndependentAPI:true,profiles:[route],appProfileRoutes:{wechat:route.name},apiKey:'wrong'};
+    const manager=new ApiManager({get:()=>cfg});
+    const api=manager.getOfflineWechatApi();
+    assert.equal(api.url,'https://relay.test/v1/chat/completions');
+    assert.equal(api.key,'fake');
+    assert.equal(api.model,'route');
+    route.apiKey='';
+    assert.throws(()=>manager.getOfflineWechatApi());
+    route.apiKey='fake';
+    route.apiUrl='http://localhost:8888/v1';
+    assert.throws(()=>manager.getOfflineWechatApi());
 });

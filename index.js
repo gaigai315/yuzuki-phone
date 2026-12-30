@@ -14,6 +14,7 @@
 // SillyTavern 扩展插件
 // ========================================
 
+import { createHosting } from './config/offline-wechat.js?v=20261230-shared-connection';
 import { captureWechatPaymentState, parseWechatGroupRedPacket, parseWechatPaymentAction } from './apps/wechat/payment-action.js';
 import { getTavernUserAvatarCandidates } from './apps/wechat/user-avatar.js';
 import { resolveOfflineWechatCallDecisions } from './apps/wechat/offline-call-decision.js?v=20261120-story-call-end';
@@ -55,12 +56,12 @@ import {
 } from './apps/mofo/mofo-renderer.js';
 
 const ST_PHONE_BASE_URL = new URL('./', import.meta.url).href;
-const ST_PHONE_VERSION = '1.7.3';
+const ST_PHONE_VERSION = '1.7.4';
 const ST_PHONE_CSS_REVISION = '20261206-call-suspend';
 const ST_PHONE_APP_SWIPE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_CALL_MODULE_REVISION = '20261206-call-suspend';
 const ST_PHONE_ALBUM_MODULE_REVISION = '20261201-album-bulk-delete';
-const ST_PHONE_WECHAT_MODULE_REVISION = '20261206-call-suspend';
+const ST_PHONE_WECHAT_MODULE_REVISION = '20261230-snapshot-reopen';
 const ST_PHONE_WEIBO_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_X_MODULE_REVISION = '20261129-worldbook-settings';
 const ST_PHONE_HONEY_ASSET_REVISION = '20261129-worldbook-settings';
@@ -164,11 +165,10 @@ const WECHAT_OFFLINE_INTEROP_PREFERENCE_SUFFIX = '-interop-preference';
 const WECHAT_MESSAGE_SOUND_URL = new URL('./assets/sounds/iphone-message-notification.mp3', ST_PHONE_BASE_URL).href;
 const ST_PHONE_CURRENT_UPDATE = {
     version: ST_PHONE_VERSION,
-    date: '2026-12-11',
+    date: '2026-12-30',
     items: [
-        "【新增】适配 Command Code 官方 API，自动为每个聊天生成并发送会话 ID，无需手动填写。",
-        "【优化】酒馆正文中的拼手气红包和均分红包同步到微信群聊后，会显示为带有正确金额和份数的红包卡片。",
-        "【优化】调整蜜语界面布局。"
+        "【新增】现实模式（原线上模式）支持离线托管。配置并开启后，即使关闭酒馆，AI 也能主动发微信。再次进入对应会话时，小手机会自动接收消息。",
+        "【移除】旧版大厅功能。"
     ]
 };
 
@@ -1492,8 +1492,8 @@ if (window.GGP_Loaded) {
             worldbookManagerModule
         ] = await Promise.all([
             import('./config/apps.js'),
-            import('./config/storage.js?v=20261006-story-upload-console-cleanup'),
-            import('./config/api-manager.js?v=20261218-tavern-request'),
+            import('./config/storage.js?v=20261230-host-api'),
+            import('./config/api-manager.js?v=20261230-host-api'),
             import('./config/time-manager.js'),    // 👈 取消懒加载
         import('./config/prompt-manager.js?v=20261120-call-end-example'),  // 👈 取消懒加载
             import('./config/tts-manager.js?v=20260607-mimo-relay-worker'),
@@ -1574,7 +1574,7 @@ if (window.GGP_Loaded) {
     // 🔥 按需加载设置模块
     async function loadSettingsModule() {
         if (!SettingsApp) {
-            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261201-album-bulk-delete`);
+            const module = await import(`./apps/settings/settings-app.js?v=${ST_PHONE_VERSION}&r=${ST_PHONE_APP_SWIPE_REVISION}-20261230-shared-connection`);
             SettingsApp = module.SettingsApp;
         }
         return SettingsApp;
@@ -6459,6 +6459,10 @@ if (window.GGP_Loaded) {
 
         phoneShell = new PhoneShell();
         phoneShell.createInPanel(container);
+        // 离线领取可能早于面板创建。保留微信实例和已领取的数据，绑定当前面板。
+        if (window.VirtualPhone?.wechatApp) {
+            window.VirtualPhone.wechatApp.phoneShell = phoneShell;
+        }
 
         // 🔥 关键修改：在这里立即赋值
         homeScreen = new HomeScreen(phoneShell, currentApps);
@@ -8773,7 +8777,7 @@ if (window.GGP_Loaded) {
 
             let paymentView = null;
             if (data.messages.some(message => message.type === 'payment_action')) {
-                const { ChatView } = await import('./apps/wechat/chat-view.js?v=20261206-call-suspend');
+                const { ChatView } = await import('./apps/wechat/chat-view.js?v=20261230-snapshot-reopen');
                 if (getCurrentTavernConversationIdentity() !== conversationId) return;
                 paymentView = Object.create(ChatView.prototype);
                 paymentView.app = { wechatData, currentChat: chat };
@@ -10814,6 +10818,7 @@ if (window.GGP_Loaded) {
     }
 
     function onChatChanged() {
+        window.VirtualPhone?.offlineWechat?.reset();
         activeWechatRequestItem = null;
         acceptedWechatGroupInvitationIds.clear();
         wechatFriendRequestPopupQueue.length = 0;
@@ -12048,6 +12053,16 @@ if (window.GGP_Loaded) {
                 console.warn('⚠️ [魔坊] 正文渲染器初始化失败:', mofoFormatterError);
             }
 
+            window.VirtualPhone.offlineWechat = createHosting({
+                context: getContext, storage, active: isWechatOnlineOnlyModeEnabled,
+                phone: () => window.VirtualPhone,
+                busy: () => isPhoneApiBusy() || isTavernPrimaryGenerationBusy(),
+                prepare: async () => {
+                    await Promise.all([loadPromptManager(), loadTimeManager()]);
+                    return ensureWechatAppForBackground();
+                }
+            });
+            window.VirtualPhone.offlineWechat.start();
             window.addEventListener('phone:storyImageSettingsChanged', (event) => {
                 if (event?.detail?.settings?.autoEnabled === false) {
                     storyImageAutoScheduler?.reset?.('auto-disabled');
@@ -12344,6 +12359,7 @@ if (window.GGP_Loaded) {
                                 }
 
                                 const wechatApp = window.VirtualPhone.wechatApp;
+                                wechatApp.phoneShell = phoneShell;
                                 window.currentWechatApp = wechatApp;
 
                                 // 🔥 新增：加载待处理的联系人
@@ -12975,6 +12991,9 @@ if (window.GGP_Loaded) {
                     context.event_types.CHAT_CHANGED,
                     onChatChanged
                 );
+                for (const name of ['MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'GENERATION_ENDED', 'WORLDINFO_UPDATED']) {
+                    if (context.event_types[name]) context.eventSource.on(context.event_types[name], () => window.VirtualPhone?.offlineWechat?.changed());
+                }
 
                 // ⏪⏪⏪ 核心修复 1：监听滑动事件，斩杀废案，并完美防抢跑 ⏪⏪⏪
                 if (context.event_types.MESSAGE_SWIPED) {

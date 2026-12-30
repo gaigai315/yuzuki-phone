@@ -437,12 +437,16 @@ export class PhoneStorage {
     async set(key, value) {
         try {
             const isChatData = this._isChatData(key);
+            if (/^(phone_api_config$|wechat_msg_|phone_memory_permissions|phone[-_]worldbook|wechat-|phone[-_]prompt)/.test(key)) {
+                globalThis.window?.VirtualPhone?.offlineWechat?.changed();
+            }
 
             // ==================== 写入酒馆内存 ====================
             if (isChatData) {
                 // 聊天专属数据 → chatMetadata
                 const chatStore = this._getChatMetadataStore();
                 if (chatStore) {
+                    if (key === 'wechat_data' && chatStore[key] !== value) globalThis.window?.VirtualPhone?.offlineWechat?.changed();
                     chatStore[key] = value;
                     // 🔥 防抖保存到后端
                     this._debouncedSaveChat();
@@ -474,6 +478,7 @@ export class PhoneStorage {
      */
     async remove(key) {
         try {
+            if (/^wechat_msg_/.test(key)) globalThis.window?.VirtualPhone?.offlineWechat?.changed();
             const isChatData = this._isChatData(key);
 
             // ==================== 从酒馆内存删除 ====================

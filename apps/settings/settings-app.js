@@ -1130,7 +1130,7 @@ export class SettingsApp {
                         word-break: break-word !important;
                         overflow-wrap: anywhere !important;
                     }
-                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-api-stream-checkbox):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice) {
+                    .settings-app input[type="checkbox"]:not(.phone-memory-perm):not(.phone-image-provider-app-bind):not(.phone-api-stream-checkbox):not(.phone-worldbook-entry-select-all-input):not(.phone-worldbook-entry-choice):not(.phone-worldbook-source-app-select-all):not(.phone-worldbook-source-app-choice):not(:where([data-host-targets] input)) {
                         -webkit-appearance: checkbox !important;
                         appearance: auto !important;
                         opacity: 1 !important;
@@ -1582,6 +1582,85 @@ export class SettingsApp {
                         padding: 6px 10px 10px !important;
                         background: #fff !important;
                     }
+                    #phone-panel-content .phone-screen [data-yzp-host] [data-host-source] {
+                        display: block;
+                        width: 100%;
+                        margin-top: 5px;
+                        box-sizing: border-box;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] label {
+                        display: block;
+                        padding: 6px 0;
+                        font-size: 13px;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] [data-host-targets] label {
+                        display: flex !important;
+                        align-items: center;
+                        gap: 8px;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] input:not([type="checkbox"]) {
+                        display: block;
+                        box-sizing: border-box;
+                        width: 100%;
+                        padding: 8px;
+                        border-radius: 8px;
+                        border: 1px solid rgba(90,125,155,.24);
+                    }
+                    #phone-panel-content .phone-screen .yzp-host-token-actions {
+                        display: flex;
+                        gap: 8px;
+                    }
+                    #phone-panel-content .phone-screen #tab-general .yzp-host-token-actions button.setting-btn {
+                        width: auto !important;
+                        min-width: 0 !important;
+                        min-height: 30px !important;
+                        height: auto !important;
+                        padding: 5px 12px !important;
+                        line-height: 18px !important;
+                        font-size: 12px !important;
+                    }
+                    #phone-panel-content .phone-screen [data-host-lamp] {
+                        flex: 0 0 7px;
+                        height: 7px;
+                        border-radius: 50%;
+                        background: #a2a7ae;
+                    }
+                    #phone-panel-content .phone-screen [data-host-lamp][data-enabled="true"] {
+                        background: #34c759;
+                        box-shadow: 0 0 4px rgba(52,199,89,.6);
+                    }
+                    #phone-panel-content .phone-screen [data-host-toggle]:disabled {
+                        opacity: .48;
+                        cursor: not-allowed;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] input[data-host-token] {
+                        padding-right: 40px !important;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] .yzp-host-info-row {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                    }
+                    #phone-panel-content .phone-screen [data-yzp-host] button.setting-btn {
+                        width: 100%;
+                        margin: 8px 0;
+                    }
+                    #phone-panel-content .phone-screen #tab-general details[data-yzp-host][open] {
+                        padding-bottom: 12px;
+                    }
+                    #phone-panel-content .phone-screen #tab-general [data-yzp-host] button[data-host-toggle] {
+                        display: block;
+                        box-sizing: border-box;
+                        width: fit-content !important;
+                        max-width: 100%;
+                        min-width: min(136px, 100%);
+                        height: auto !important;
+                        min-height: 34px !important;
+                        line-height: 18px !important;
+                        padding: 7px 18px !important;
+                        margin: 12px auto 0 !important;
+                        white-space: normal;
+                    }
                     #phone-panel-content .phone-screen .yzp-reality-heading {
                         display: flex;
                         align-items: center;
@@ -1624,11 +1703,11 @@ export class SettingsApp {
                     #phone-panel-content .phone-screen .yzp-reality-drawer > summary::-webkit-details-marker {
                         display: none;
                     }
-                    #phone-panel-content .phone-screen .yzp-reality-drawer > summary i {
+                    #phone-panel-content .phone-screen .yzp-reality-drawer > summary > i {
                         font-size: 11px;
                         transform: rotate(-90deg);
                     }
-                    #phone-panel-content .phone-screen .yzp-reality-drawer[open] > summary i {
+                    #phone-panel-content .phone-screen .yzp-reality-drawer[open] > summary > i {
                         transform: none;
                     }
                     #phone-panel-content .phone-screen #tab-general .yzp-reality-drawer [hidden] {
@@ -2290,6 +2369,45 @@ export class SettingsApp {
                             </div>
 
                             ${wechatOnlineControlsHtml}
+                            ${isWechatOnlineOnlyMode ? `
+                            <details class="yzp-reality-drawer" data-yzp-host>
+                                <summary>
+                                    <span class="yzp-host-info-row"><span data-host-lamp role="img" aria-label="未启用"></span>离线托管
+                                        <button type="button" class="phone-version-info-btn" data-host-info aria-label="查看离线托管说明">
+                                            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                        </button>
+                                    </span>
+                                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                </summary>
+                                <div data-host-form>
+                                    <label>API 来源
+                                        <select data-host-source>
+                                            <option value="phone">跟随小手机独立 API</option>
+                                            <option value="cloud">Cloudflare 自定义 API</option>
+                                        </select>
+                                    </label>
+                                    <div class="setting-desc" data-host-source-note></div>
+                                    <label>自建服务地址<input data-host-url type="url" placeholder="https://…workers.dev"></label>
+                                    <label for="yzp-host-token">ACCESS_TOKEN</label>
+                                    <div class="phone-secret-field">
+                                        <input id="yzp-host-token" class="phone-secret-input" data-host-token type="password" autocomplete="new-password">
+                                        <button type="button" class="phone-password-toggle" data-host-reveal aria-label="显示连接密钥">
+                                            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                    <div class="yzp-host-token-actions">
+                                        <button type="button" class="setting-btn" data-host-generate>一键生成</button>
+                                        <button type="button" class="setting-btn" data-host-copy>复制密钥</button>
+                                    </div>
+                                    <label>请求间隔（1～1440 分钟）<input data-host-interval type="number" min="1" max="1440" value="30"></label>
+                                    <label>每日请求上限<input data-host-limit type="number" min="1" max="100" value="12"></label>
+                                    <div class="setting-label">允许主动联系的微信窗口</div>
+                                    <div data-host-targets></div>
+                                </div>
+                                <div class="setting-desc" data-host-summary></div>
+                                <div class="setting-desc" role="status" data-yzp-host-status></div>
+                                <button type="button" class="setting-btn" data-host-toggle disabled>启用离线托管</button>
+                            </details>` : ''}
                             </div>
 
                             <div class="setting-item setting-toggle" style="margin-top: 10px;">
@@ -6214,7 +6332,30 @@ export class SettingsApp {
             this.render();
         });
         
+        const hosting = window.VirtualPhone?.offlineWechat;
+        settingsRoot?.querySelector('[data-host-info]')?.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            return this._showPhoneConfirm({
+            title: '离线托管说明',
+            message: [
+                '仅对当前酒馆会话生效。首次请求从最后一次在线同步起算，至少等待 3 分钟。若设置的请求间隔更长，则按该间隔等待，最长运行 72 小时。',
+                '跟随小手机时，微信独立 API 的地址、模型和密钥会加密同步至托管服务，预设变更也会同步。服务运行时可解密。切换为 Cloudflare 自定义 API 并同步后会移除云端预设副本。',
+                '服务地址和 ACCESS_TOKEN 在当前浏览器的同一酒馆站点共享。每个会话单独启用，已启用的会话保留原连接。首次使用可生成密钥，复制到 Cloudflare 的 ACCESS_TOKEN 并部署。已有密钥请直接粘贴。',
+                '启用后将向此服务及其模型发送所选窗口按微信权限可见的聊天记录、角色与用户资料、记忆、世界书、正文和提示词，可能包含跨聊天记忆。仅使用你信任的服务。模型调用会产生费用。'
+            ].join('\n\n'),
+            confirmText: '知道了', cancelText: '', host: settingsRoot
+            });
+        });
+        hosting?.bind(settingsRoot);
+        const allowStop = async (e) => {
+            if (!hosting?.config()) return true;
+            if (window.confirm('离开现实模式将停止托管并删除云端未领取消息，继续吗？') && await hosting.stop()) return true;
+            e.target.checked = !e.target.checked;
+            return false;
+        };
         document.getElementById('setting-wechat-interop-mode')?.addEventListener('change', async (e) => {
+            if (e.target.checked && !await allowStop(e)) return;
             const context = this.storage.getContext();
             const interopModeKey = this._getWechatInteropModeStorageKey(context);
             const onlineOnlyModeKey = this._getWechatOnlineOnlyModeStorageKey(context);
@@ -6240,6 +6381,7 @@ export class SettingsApp {
 
         // 现实模式切换：与剧情模式互斥；仅暂时禁用线下注入，不覆盖用户偏好
         document.getElementById('setting-wechat-online-only-mode')?.addEventListener('change', async (e) => {
+            if (!e.target.checked && !await allowStop(e)) return;
             const context = this.storage.getContext();
             const interopModeKey = this._getWechatInteropModeStorageKey(context);
             const onlineOnlyModeKey = this._getWechatOnlineOnlyModeStorageKey(context);
