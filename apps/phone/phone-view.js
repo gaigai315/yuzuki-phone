@@ -2288,7 +2288,7 @@ export class PhoneCallView {
                     </div>
                     <div class="phone-call-active-header-tools">
                         <button type="button" class="phone-call-suspend-btn" id="phone-call-suspend" aria-label="挂起通话" title="挂起通话">
-                            <i class="fa-solid fa-window-minimize" aria-hidden="true"></i>
+                            <i class="fa-solid fa-down-left-and-up-right-to-center" aria-hidden="true"></i>
                         </button>
                         <div class="phone-call-active-timer" id="phone-call-timer">00:00</div>
                     </div>
